@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "MuvLuv 剧情语音助手",
+  "version": "0.1.0",
+  "description": "记录少女花园网页版的音频事件，用于开发剧情语音续播。",
+  "minimum_chrome_version": "111",
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://api-game.muvluv-girls-garden.com/Content/Atom*"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": ["audio-probe.js"]
+    },
+    {
+      "matches": ["https://api-game.muvluv-girls-garden.com/Content/Atom*"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "js": ["bridge.js"]
+    }
+  ]
+}

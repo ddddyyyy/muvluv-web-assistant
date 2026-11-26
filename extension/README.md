@@ -1,0 +1,20 @@
+# 剧情语音助手
+
+当前版本为 Manifest V3 诊断原型。它在 FANZA X 版的游戏 iframe 中记录 Web Audio 的开始、停止、断开和自然或主动结束，以及媒体元素的播放、暂停和结束。探针在音频方法成功执行后记录事件，播放行为由游戏控制。
+
+## 采样方式
+
+1. 在桌面 Chrome 打开 `chrome://extensions`，开启开发者模式，使用「加载已解压的扩展程序」选择本目录。加载或更新扩展后，刷新游戏标签页。 [Chrome 本地加载说明](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)
+2. 在进入有语音的剧情前打开扩展弹窗，点击「开始采样」，然后关闭弹窗进入剧情。Web Audio 节点需要在采样开始后播放，才会记录该节点之后的停止和结束事件。
+3. 在每个待测操作前给采样加场景标记，然后在游戏中完成对应动作。分别采集语音播放、推进到无语音或有语音的句子、退出、跳过、自然播放完毕。最好也录下播放 BGM 和点击普通按钮的对照样本。
+4. 打开弹窗，点击「停止采样」和「复制采样 JSON」。最后 500 条事件保存在当前游戏 iframe 内存中，刷新游戏页会清除。采样包含时间、匿名节点编号和音频时长等元数据，结果由用户主动复制。
+
+## 客户端实现的复用调查
+
+原仓库 `anosu/MuvluvMod` 当前返回 404。公开分支保存的客户端补丁用 Harmony 拦截 `AudioManager.StopVoice`，并以 `ScenarioController.Refresh` 进入剧情状态、`ScenarioController.Leave` 清除该状态。可参考它只处理语音停止、用单独的剧情状态限定作用范围的做法。补丁依赖 Windows 客户端的 C# 游戏类型与 Harmony 入口，网页扩展无法直接调用。公开分支未找到可确认的复用许可证，扩展使用独立实现。 [客户端语音补丁快照](https://github.com/BrokenMyth/MuvluvMod/blob/73b95a1d0e4905782771b28eebba92748f432f2a/MuvluvMod/Patch.cs#L63-L83)
+
+网页端要验证可区分语音与其他通道的信号，以及与推进、替换、退出、跳过对应的状态。如果实测能在 Unity 的 JavaScript 音频桥接层获得这些信息，优先在该处实现。只见到底层 `stop()` 或时长不足以启用续播。客户端补丁公开快照没有明确区分有声和无声下一句的条件，网页版需分别验收这两种行为。
+
+## 本地验证
+
+用 Node.js 22 或更新版本，在仓库根目录运行 `node --test tests/extension.test.cjs`。测试覆盖探针和消息桥接，浏览器中的实际剧情仍需按上述流程验证。
