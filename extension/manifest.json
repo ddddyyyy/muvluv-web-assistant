@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MuvLuv 剧情语音助手",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "记录少女花园网页版的音频事件，用于开发剧情语音续播。",
   "minimum_chrome_version": "111",
   "action": { "default_popup": "popup.html" },

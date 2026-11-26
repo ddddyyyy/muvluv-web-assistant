@@ -84,7 +84,7 @@ flowchart LR
 
 扩展独立于 Python 助手运行。首个目标是 Windows、macOS 和 Linux 上的 Chrome 系 PC 浏览器。Manifest V3 在游戏 iframe 的 `document_start` 启动主世界探针。扩展弹窗经隔离世界的内容脚本读取采样结果，游戏页刷新后重新开始一次采样。详见 [诊断原型与操作步骤](../extension/README.md)。 [Chrome 内容脚本](https://developer.chrome.com/docs/extensions/reference/manifest/content-scripts)
 
-首阶段采集 Web Audio 播放、停止、断开和播放结束，补充媒体元素事件及 Canvas 点击时序。Unity 网页音频使用浏览器音频接口，但这些底层事件本身未必携带剧情身份。采样后对照剧情语音、BGM 和音效，并确认剧情退出与推进时各有哪些独立信号。有可验证的语音通道与剧情状态时，优先在能够同时区分两者的层处理续播。 [Unity 网页音频](https://docs.unity3d.com/Manual/webgl-audio.html)
+首阶段采集 Web Audio 播放、停止、断开和播放结束，补充媒体元素事件及 Canvas 点击时序。FANZA X 的第一轮采样已捕获仍在播放的音源被 `stop()` 和 `disconnect()` 同时截断，循环音轨也出现相同的停止与断开组合。诊断 0.2.0 增加同缓冲区关联、音频连接路径和调用位置，用于比较剧情语音、BGM、音效以及剧情退出和推进的差异。有可验证的语音通道与剧情状态时，优先在能够同时区分两者的层处理续播。 [Unity 网页音频](https://docs.unity3d.com/Manual/webgl-audio.html)
 
 启用续播后，每次只保留当前剧情的一段语音。无语音的新台词允许原语音自然结束。确认新语音时替换。退出、跳过剧情或关闭续播时清理被延续的语音。验收需要覆盖 BGM、点击音效、战斗语音以及游戏更新后信号无法识别时的原始行为。语音排队作为后续选项。
 

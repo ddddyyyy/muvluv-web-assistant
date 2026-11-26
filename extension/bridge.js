@@ -10,7 +10,7 @@
     const responseEvent = "muvluv-voice-probe:response";
     let state;
     const receive = (event) => {
-      if (typeof event.detail !== "string" || event.detail.length > 256_000) return;
+      if (typeof event.detail !== "string" || event.detail.length > 1_000_000) return;
       try {
         const data = JSON.parse(event.detail);
         if (typeof data?.recording === "boolean" && Array.isArray(data.events)) state = data;

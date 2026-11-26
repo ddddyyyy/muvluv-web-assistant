@@ -9,8 +9,12 @@ const read = (file) => fs.readFileSync(path.join(extension, file), "utf8");
 
 function load({ pathname = "/Content/Atom", withProbe = true } = {}) {
   class AudioNode extends EventTarget {
+    connect(target) { return target; }
     disconnect() { this.disconnected = true; }
   }
+
+  class GainNode extends AudioNode {}
+  class AudioDestinationNode extends AudioNode {}
 
   class AudioBufferSourceNode extends AudioNode {
     buffer = { duration: 3.5 };
@@ -39,6 +43,14 @@ function load({ pathname = "/Content/Atom", withProbe = true } = {}) {
 
   return {
     AudioBufferSourceNode,
+    GainNode,
+    AudioDestinationNode,
+    startFromGameScript(source) {
+      page.fixtureSource = source;
+      vm.runInContext("fixtureSource.start()", page, {
+        filename: "https://game.example/private/client.framework.js?secret=do-not-export",
+      });
+    },
     send(command, marker, sender = "test-extension") {
       let result;
       onMessage?.({ type: "voice-probe", command, marker }, { id: sender }, (reply) => { result = reply; });
@@ -76,6 +88,57 @@ test("captures a correlated Web Audio sequence without suppressing native calls"
   assert.equal(events[2].when, 6);
   source.stop();
   assert.equal(send("status").events.length, 5);
+});
+
+test("correlates the same buffer across sources and records existing mixer paths", () => {
+  const { AudioBufferSourceNode, GainNode, AudioDestinationNode, send, startFromGameScript } = load();
+  const first = new AudioBufferSourceNode();
+  const second = new AudioBufferSourceNode();
+  const voiceGain = new GainNode();
+  const masterGain = new GainNode();
+  const destination = new AudioDestinationNode();
+  second.buffer = first.buffer;
+  voiceGain.connect(masterGain);
+  masterGain.connect(destination);
+  assert.equal(first.connect(voiceGain), voiceGain);
+  second.connect(voiceGain);
+
+  send("start");
+  startFromGameScript(first);
+  first.stop();
+  first.disconnect(voiceGain);
+  first.dispatchEvent(new Event("ended"));
+  second.start();
+  const state = send("stop");
+  const [start, stop, disconnect, ended, replacement] = state.events;
+  assert.equal(state.schemaVersion, 2);
+  assert.ok(state.hooks.connect);
+  assert.deepEqual(state.events.map((event) => event.bufferId), [1, 1, 1, 1, 1]);
+  assert.deepEqual(start.graph.map((edge) => edge.kind), ["GainNode", "GainNode", "AudioDestinationNode"]);
+  assert.deepEqual(stop.graph, start.graph);
+  assert.deepEqual(disconnect.graph, start.graph);
+  assert.equal(ended.graph, undefined);
+  assert.equal(replacement.graph[0].to, start.graph[0].to);
+  assert.notEqual(replacement.id, start.id);
+  assert.ok(start.callSite.includes("framework:1:15"), start.callSite.join(", "));
+  assert.doesNotMatch(JSON.stringify(state), /game\.example|private\/|do-not-export/);
+});
+
+test("applies targeted disconnects before taking the next graph snapshot", () => {
+  const { AudioBufferSourceNode, GainNode, send } = load();
+  const source = new AudioBufferSourceNode();
+  const retained = new GainNode();
+  const removed = new GainNode();
+  source.connect(retained);
+  source.connect(removed, 0, 1);
+  send("start");
+  source.start();
+  source.disconnect(removed, 0, 1);
+  source.stop();
+  const [start, disconnect, stop] = send("stop").events;
+  assert.equal(start.graph.length, 2);
+  assert.deepEqual(disconnect.graph, start.graph);
+  assert.deepEqual(stop.graph, [start.graph[0]]);
 });
 
 test("bounds the timeline and resets both records and node tracking on start", () => {
