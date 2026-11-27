@@ -12,6 +12,7 @@ function render(state) {
     `${state.recording ? "采样中" : "已停止"} · ${state.events.length} 条记录`
     + (state.dropped ? ` · ${state.dropped} 条旧记录已移除` : "")
     + (!state.hooks?.start || !state.hooks?.stop ? " · Web Audio 探针不可用或不完整" : "")
+    + (state.schemaVersion >= 3 && !state.hooks?.unityImports ? " · 尚未找到 Unity 音频导入" : "")
   );
   elements.start.disabled = !latest || latest.recording;
   elements.stop.disabled = !latest?.recording;

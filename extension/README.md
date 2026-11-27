@@ -4,6 +4,8 @@
 
 0.2.0 起，采样加入 `bufferId`、`graph` 和 `callSite`。同一个音频缓冲区即使换了播放节点，仍能用 `bufferId` 关联。`graph` 显示最多四层的可观察连接，方便比较音源是否经过同一混音节点，断开事件会保留断开前的路径。`callSite` 只保留 JavaScript 行列、脚本类别或 WASM 函数位置，完整网址、查询参数和音频内容均不出现在导出记录里。音频对象编号仅在本次采样内有效。 [Web Audio 连接规范](https://www.w3.org/TR/webaudio-1.1/#AudioNode) · [V8 调用栈](https://v8.dev/docs/stack-trace-api)
 
+0.3.0 的导出格式为 `schemaVersion: 3`。`hooks.unityImports` 表示是否识别到游戏的 WASM 音频导入表。采样记录 `unity.play`、`unity.stop`、`unity.setPaused` 和 `unity.release`，保留对应的通道、音频资源或实例 ID。同一次同步 Unity 调用触发的 Web Audio 事件共享 `unityCallId`。异步事件仍可用播放节点 `id` 对照。调用位置最多保留 16 帧。
+
 ## 采样方式
 
 1. 在桌面 Chrome 打开 `chrome://extensions`，开启开发者模式，使用「加载已解压的扩展程序」选择本目录。加载或更新扩展后，刷新游戏标签页。 [Chrome 本地加载说明](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)

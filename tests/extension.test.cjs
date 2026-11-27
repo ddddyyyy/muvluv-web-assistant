@@ -45,6 +45,14 @@ function load({ pathname = "/Content/Atom", withProbe = true } = {}) {
     AudioBufferSourceNode,
     GainNode,
     AudioDestinationNode,
+    instantiateUnity(moduleBytes, imports, streaming) {
+      page.fixtureWasm = moduleBytes;
+      page.fixtureImports = imports;
+      page.fixtureResponse = new Response(moduleBytes, { headers: { "Content-Type": "application/wasm" } });
+      return vm.runInContext(streaming
+        ? "WebAssembly.instantiateStreaming(fixtureResponse, fixtureImports)"
+        : "WebAssembly.instantiate(fixtureWasm, fixtureImports)", page);
+    },
     startFromGameScript(source) {
       page.fixtureSource = source;
       vm.runInContext("fixtureSource.start()", page, {
@@ -111,7 +119,7 @@ test("correlates the same buffer across sources and records existing mixer paths
   second.start();
   const state = send("stop");
   const [start, stop, disconnect, ended, replacement] = state.events;
-  assert.equal(state.schemaVersion, 2);
+  assert.equal(state.schemaVersion, 3);
   assert.ok(state.hooks.connect);
   assert.deepEqual(state.events.map((event) => event.bufferId), [1, 1, 1, 1, 1]);
   assert.deepEqual(start.graph.map((edge) => edge.kind), ["GainNode", "GainNode", "AudioDestinationNode"]);
@@ -122,6 +130,47 @@ test("correlates the same buffer across sources and records existing mixer paths
   assert.notEqual(replacement.id, start.id);
   assert.ok(start.callSite.includes("framework:1:15"), start.callSite.join(", "));
   assert.doesNotMatch(JSON.stringify(state), /game\.example|private\/|do-not-export/);
+});
+
+test("links native WASM audio imports with nested Web Audio calls on both loading paths", async () => {
+  const name = (value) => [value.length, ...Buffer.from(value)];
+  const section = (id, payload) => [id, payload.length, ...payload];
+  const call = (index) => [0x20, 0, 0x20, 1, 0x20, 2, 0x20, 3, 0x10, index];
+  const body = [0, ...call(0), ...call(1), 0x0b];
+  const bytes = Uint8Array.from([
+    0, 97, 115, 109, 1, 0, 0, 0,
+    ...section(1, [1, 0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 0]),
+    ...section(2, [2, ...name("env"), ...name("JS_Sound_Play"), 0, 0,
+      ...name("env"), ...name("JS_Sound_Stop"), 0, 0]),
+    ...section(3, [1, 0]), ...section(7, [1, ...name("run"), 0, 2]),
+    ...section(10, [1, body.length, ...body]),
+  ]);
+
+  for (const streaming of [false, true]) {
+    const { AudioBufferSourceNode, instantiateUnity, send } = load();
+    const source = new AudioBufferSourceNode();
+    const play = (...args) => source.start(...args);
+    const imports = Object.freeze({ env: Object.freeze({
+      JS_Sound_Play: play,
+      JS_Sound_Stop: (...args) => source.stop(...args),
+    }) });
+    const { instance } = await instantiateUnity(bytes, imports, streaming);
+    assert.equal(send("status").hooks.unityImports, true);
+    instance.exports.run(1, 2, 3, 4);
+    assert.deepEqual(send("status").events, []);
+    send("start");
+    instance.exports.run(4, 5, 6, 7);
+    const [playEvent, audioStart, stopEvent, audioStop] = send("stop").events;
+    assert.equal(imports.env.JS_Sound_Play, play);
+    assert.deepEqual(source.startedWith, [4, 5, 6, 7]);
+    assert.deepEqual(source.stoppedWith, [4, 5, 6, 7]);
+    assert.deepEqual([playEvent.type, audioStart.type, stopEvent.type, audioStop.type],
+      ["unity.play", "buffer.start", "unity.stop", "buffer.stop"]);
+    assert.deepEqual([playEvent.clipId, playEvent.channelId, stopEvent.channelId], [4, 5, 4]);
+    assert.equal(audioStart.unityCallId, playEvent.unityCallId);
+    assert.equal(audioStop.unityCallId, stopEvent.unityCallId);
+    assert.ok(playEvent.callSite.some((frame) => frame.startsWith("wasm[")));
+  }
 });
 
 test("applies targeted disconnects before taking the next graph snapshot", () => {

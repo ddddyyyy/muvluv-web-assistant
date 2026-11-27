@@ -12,6 +12,9 @@
   let session = 0;
   let nextId = 0;
   let nextEvent = 0;
+  let nextUnityCall = 0;
+  let activeUnityCall = null;
+  let unityImportsFound = false;
   let startedAt = 0;
   let sources = new WeakMap();
   let identifyBuffer = createIdentifier();
@@ -28,7 +31,9 @@
   }
 
   function record(data) {
-    events.push({ seq: ++nextEvent, ms: Math.round(performance.now() - startedAt), ...data });
+    const event = { seq: ++nextEvent, ms: Math.round(performance.now() - startedAt), ...data };
+    if (activeUnityCall !== null) event.unityCallId = activeUnityCall;
+    events.push(event);
     if (events.length > limit) events.shift();
   }
 
@@ -50,7 +55,14 @@
 
   function callSite(wrapper) {
     const trace = {};
-    Error.captureStackTrace?.(trace, wrapper);
+    if (typeof Error.captureStackTrace !== "function") return [];
+    const priorLimit = Error.stackTraceLimit;
+    try {
+      Error.stackTraceLimit = 24;
+      Error.captureStackTrace(trace, wrapper);
+    } finally {
+      Error.stackTraceLimit = priorLimit;
+    }
     if (typeof trace.stack !== "string") return [];
     const frames = [];
     for (const line of trace.stack.split("\n").slice(1)) {
@@ -62,9 +74,72 @@
         const family = js[1].match(/(?:^|\.)(framework|loader)\.js(?:\.(?:br|gz|unityweb))?$/i);
         frames.push(`${family ? family[1].toLowerCase() : "js"}:${js[2]}:${js[3]}`);
       }
-      if (frames.length === 5) break;
+      if (frames.length === 16) break;
     }
     return frames;
+  }
+
+  const unityAudioImports = {
+    JS_Sound_Play: ["unity.play", "clipId", "channelId", "offset", "delay"],
+    JS_Sound_Stop: ["unity.stop", "channelId", "delay"],
+    JS_Sound_SetPaused: ["unity.setPaused", "channelId", "paused"],
+    JS_Sound_ReleaseInstance: ["unity.release", "instanceId"],
+  };
+
+  function wrapUnityAudioImport(original, [type, ...fields]) {
+    return function unityAudioCall(...args) {
+      if (!recording) return Reflect.apply(original, this, args);
+      const parent = activeUnityCall;
+      activeUnityCall = ++nextUnityCall;
+      try {
+        try {
+          const event = { type, callSite: callSite(unityAudioCall) };
+          for (const [index, field] of fields.entries()) {
+            const value = args[index];
+            event[field] = Number.isFinite(value) || typeof value === "boolean" ? value : null;
+          }
+          record(event);
+        } catch {
+          // A failed sample must not prevent the game from calling its import.
+        }
+        return Reflect.apply(original, this, args);
+      } finally {
+        activeUnityCall = parent;
+      }
+    };
+  }
+
+  function withUnityAudioImports(imports) {
+    const envDescriptor = imports && Object.getOwnPropertyDescriptor(imports, "env");
+    const env = envDescriptor?.value;
+    if (!env) return imports;
+    const descriptors = Object.getOwnPropertyDescriptors(env);
+    if (!Object.hasOwn(descriptors, "JS_Sound_Play") || !Object.hasOwn(descriptors, "JS_Sound_Stop")) return imports;
+    if (typeof descriptors.JS_Sound_Play.value !== "function" || typeof descriptors.JS_Sound_Stop.value !== "function") {
+      return imports;
+    }
+    for (const [name, fields] of Object.entries(unityAudioImports)) {
+      const descriptor = descriptors[name];
+      if (typeof descriptor?.value === "function") descriptor.value = wrapUnityAudioImport(descriptor.value, fields);
+    }
+    const root = Object.getOwnPropertyDescriptors(imports);
+    root.env.value = Object.create(Object.getPrototypeOf(env), descriptors);
+    const wrappedImports = Object.create(Object.getPrototypeOf(imports), root);
+    unityImportsFound = true;
+    return wrappedImports;
+  }
+
+  for (const method of ["instantiate", "instantiateStreaming"]) {
+    const original = WebAssembly[method];
+    if (typeof original !== "function") continue;
+    WebAssembly[method] = function (...args) {
+      try {
+        if (args.length >= 2) args[1] = withUnityAudioImports(args[1]);
+      } catch {
+        // Fall back to the original imports if the diagnostic cannot wrap them.
+      }
+      return Reflect.apply(original, this, args);
+    };
   }
 
   function observe(prototype, method, afterCall, { trackWhileIdle = false } = {}) {
@@ -214,6 +289,7 @@
       startedAt = performance.now();
       nextId = 0;
       nextEvent = 0;
+      nextUnityCall = 0;
       sources = new WeakMap();
       identifyBuffer = createIdentifier();
       identifyNode = createIdentifier();
@@ -225,7 +301,10 @@
       record({ type: "marker", label: request.marker });
     }
     document.dispatchEvent(new CustomEvent(responseEvent, {
-      detail: JSON.stringify({ schemaVersion: 2, recording, hooks, dropped: nextEvent - events.length, events }),
+      detail: JSON.stringify({
+        schemaVersion: 3, recording, hooks: { ...hooks, unityImports: unityImportsFound },
+        dropped: nextEvent - events.length, events,
+      }),
     }));
   });
 })();
