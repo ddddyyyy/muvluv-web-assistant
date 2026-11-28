@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const extension = path.join(__dirname, "..", "extension");
 const read = (file) => fs.readFileSync(path.join(extension, file), "utf8");
 
-function load({ pathname = "/Content/Atom", withProbe = true } = {}) {
+function load({ pathname = "/Content/Atom", withProbe = true, framesForImport } = {}) {
   class AudioNode extends EventTarget {
     connect(target) { return target; }
     disconnect() { this.disconnected = true; }
@@ -20,6 +20,8 @@ function load({ pathname = "/Content/Atom", withProbe = true } = {}) {
     buffer = { duration: 3.5 };
     context = { currentTime: 2 };
     loop = false;
+    playbackRate = { value: 1 };
+    detune = { value: 0 };
     start(...args) {
       if (args[0] < 0) throw new RangeError("invalid start time");
       this.startedWith = args;
@@ -34,6 +36,16 @@ function load({ pathname = "/Content/Atom", withProbe = true } = {}) {
     document, AudioNode, AudioBufferSourceNode, CustomEvent, performance,
     location: { pathname },
   });
+  if (framesForImport) {
+    page.WebAssembly = { instantiate: (_module, imports) => imports };
+    page.framesForImport = framesForImport;
+    vm.runInContext(`
+      Error.captureStackTrace = (target, wrapper) => {
+        target.stack = ["Error", ...framesForImport(wrapper.name)
+          .map(frame => "    at wasm (" + frame.replace("wasm[", "wasm-function[") + ")")].join("\\n");
+      };
+    `, page);
+  }
   const isolated = vm.createContext({
     document, CustomEvent, location: { pathname },
     chrome: { runtime: { id: "test-extension", onMessage: { addListener(fn) { onMessage = fn; } } } },
@@ -136,13 +148,18 @@ test("links native WASM audio imports with nested Web Audio calls on both loadin
   const name = (value) => [value.length, ...Buffer.from(value)];
   const section = (id, payload) => [id, payload.length, ...payload];
   const call = (index) => [0x20, 0, 0x20, 1, 0x20, 2, 0x20, 3, 0x10, index];
-  const body = [0, ...call(0), ...call(1), 0x0b];
+  const volumeCall = [0x20, 1, 0x20, 3, 0x10, 3];
+  const body = [0, ...volumeCall, ...volumeCall, ...call(0), ...call(1), ...call(2), 0x1a, 0x0b];
   const bytes = Uint8Array.from([
     0, 97, 115, 109, 1, 0, 0, 0,
-    ...section(1, [1, 0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 0]),
-    ...section(2, [2, ...name("env"), ...name("JS_Sound_Play"), 0, 0,
-      ...name("env"), ...name("JS_Sound_Stop"), 0, 0]),
-    ...section(3, [1, 0]), ...section(7, [1, ...name("run"), 0, 2]),
+    ...section(1, [3, 0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 0,
+      0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f,
+      0x60, 2, 0x7f, 0x7f, 0]),
+    ...section(2, [4, ...name("env"), ...name("JS_Sound_Play"), 0, 0,
+      ...name("env"), ...name("JS_Sound_Stop"), 0, 0,
+      ...name("env"), ...name("JS_Sound_Load"), 0, 1,
+      ...name("env"), ...name("JS_Sound_SetVolume"), 0, 2]),
+    ...section(3, [1, 0]), ...section(7, [1, ...name("run"), 0, 4]),
     ...section(10, [1, body.length, ...body]),
   ]);
 
@@ -150,17 +167,26 @@ test("links native WASM audio imports with nested Web Audio calls on both loadin
     const { AudioBufferSourceNode, instantiateUnity, send } = load();
     const source = new AudioBufferSourceNode();
     const play = (...args) => source.start(...args);
+    const volumeCalls = [];
     const imports = Object.freeze({ env: Object.freeze({
       JS_Sound_Play: play,
       JS_Sound_Stop: (...args) => source.stop(...args),
+      JS_Sound_Load: () => 4,
+      JS_Sound_SetVolume: (...args) => volumeCalls.push(args),
     }) });
     const { instance } = await instantiateUnity(bytes, imports, streaming);
     assert.equal(send("status").hooks.unityImports, true);
-    instance.exports.run(1, 2, 3, 4);
+    assert.equal(send("status").hooks.unityVolume, true);
+    instance.exports.run(1, 5, 3, 4);
     assert.deepEqual(send("status").events, []);
     send("start");
     instance.exports.run(4, 5, 6, 7);
-    const [playEvent, audioStart, stopEvent, audioStop] = send("stop").events;
+    const [volumeEvent, playEvent, audioStart, stopEvent, audioStop, loadEvent, ...rest] = send("stop").events;
+    assert.deepEqual(volumeCalls, [[5, 4], [5, 4], [5, 7], [5, 7]]);
+    assert.deepEqual([volumeEvent.type, volumeEvent.channelId, volumeEvent.volume, volumeEvent.lastPlayClipId],
+      ["unity.volume", 5, 7, 1]);
+    assert.equal(playEvent.volume, 7);
+    assert.deepEqual(rest, []);
     assert.equal(imports.env.JS_Sound_Play, play);
     assert.deepEqual(source.startedWith, [4, 5, 6, 7]);
     assert.deepEqual(source.stoppedWith, [4, 5, 6, 7]);
@@ -170,6 +196,12 @@ test("links native WASM audio imports with nested Web Audio calls on both loadin
     assert.equal(audioStart.unityCallId, playEvent.unityCallId);
     assert.equal(audioStop.unityCallId, stopEvent.unityCallId);
     assert.ok(playEvent.callSite.some((frame) => frame.startsWith("wasm[")));
+    assert.deepEqual(Object.keys(playEvent.clipLoad).sort(),
+      ["byteLength", "callSite", "decompress", "format", "soundType"]);
+    assert.equal(playEvent.clipLoad.byteLength, 5);
+    assert.equal(loadEvent.type, "unity.load");
+    assert.equal(loadEvent.clipId, 4);
+    assert.equal(loadEvent.byteLength, 5);
   }
 });
 
@@ -188,6 +220,97 @@ test("applies targeted disconnects before taking the next graph snapshot", () =>
   assert.equal(start.graph.length, 2);
   assert.deepEqual(disconnect.graph, start.graph);
   assert.deepEqual(stop.graph, [start.graph[0]]);
+});
+
+test("hands off continued dialogue before new audio starts even without a volume callback", () => {
+  const advance = [
+    "wasm[319375]:0x685df40", "wasm[319505]:0x686dde6", "wasm[342551]:0x74929e9",
+    "wasm[40604]:0xfbe581", "wasm[167436]:0x3d1a297", "wasm[115371]:0x291c2b3",
+    "wasm[128189]:0x2f6f92a", "wasm[168576]:0x3dd3a0a",
+  ];
+  const shared = ["wasm[167427]:0x3d16bcd", "wasm[70186]:0x189967b"];
+  const sharedAdvance = [
+    ...advance.slice(0, 4), "wasm[167430]:0x3d17987", "wasm[115371]:0x291bf48", ...advance.slice(6),
+  ];
+  let frames = [];
+  const { AudioBufferSourceNode, GainNode, AudioDestinationNode, instantiateUnity, send } =
+    load({ framesForImport: () => frames });
+  const created = [];
+  const originals = new Map();
+  const clipIds = new Map([[34283, 1], [7144, 2], [778147, 3], [130000, 4]]);
+  const durations = new Map([[1, 2.02010416666667], [2, 0.301833333333], [3, 47.0668125], [4, 7.6]]);
+  const context = {
+    currentTime: 1,
+    destination: new AudioDestinationNode(),
+    createBufferSource() {
+      const source = new AudioBufferSourceNode();
+      source.context = this;
+      created.push(source);
+      return source;
+    },
+    createGain() {
+      return Object.assign(new GainNode(), { gain: { value: 0.1 } });
+    },
+  };
+  const { env } = instantiateUnity(Uint8Array.of(), { env: {
+    JS_Sound_Load: (_ptr, length) => clipIds.get(length),
+    JS_Sound_SetVolume() {},
+    StartSampling(channelId) {
+      originals.get(channelId).connect(new (class AnalyserNode extends GainNode {})());
+    },
+    JS_Sound_Play(clipId, channelId) {
+      const source = context.createBufferSource();
+      source.buffer = { duration: durations.get(clipId) };
+      const gain = context.createGain();
+      source.connect(gain);
+      gain.connect(context.destination);
+      originals.set(channelId, source);
+      source.start(context.currentTime, 0);
+    },
+    JS_Sound_Stop(channelId) {
+      originals.get(channelId).stop();
+      originals.get(channelId).disconnect();
+    },
+  } });
+
+  assert.equal(send("enable-continuation").continueVoice, true);
+  send("start");
+  env.JS_Sound_Load(0, 34283, 1, 0);
+  frames = shared;
+  env.JS_Sound_Play(1, 4);
+  const original = originals.get(4);
+  original.connect(new (class AnalyserNode extends GainNode {})());
+  original.playbackRate.value = 1.25;
+  original.estimatePlaybackPosition = () => 1.125;
+  context.currentTime = 2;
+  frames = sharedAdvance;
+  env.JS_Sound_Stop(4, 0);
+  const continued = created.at(-1);
+  assert.deepEqual(continued.startedWith, [0, 1.125]);
+  assert.equal(continued.playbackRate.value, 1.25);
+  assert.equal(continued.stoppedWith, undefined);
+
+  frames = shared;
+  env.JS_Sound_Load(0, 7144, 1, 8);
+  env.JS_Sound_Play(2, 4);
+  assert.equal(continued.stoppedWith, undefined);
+
+  env.JS_Sound_Load(0, 778147, 1, 0);
+  env.JS_Sound_Play(3, 4);
+  assert.equal(continued.stoppedWith, undefined);
+
+  env.JS_Sound_Load(0, 130000, 1, 0);
+  env.JS_Sound_Play(4, 4);
+  assert.deepEqual(continued.stoppedWith, []);
+  env.StartSampling(4);
+  context.currentTime = 3;
+  frames = sharedAdvance;
+  env.JS_Sound_Stop(4, 0);
+  assert.deepEqual(created.at(-1).startedWith, [0, 1]);
+  const { events } = send("stop");
+  const handoff = events.findIndex((event) => event.type === "voice.handoff");
+  assert.equal(events[handoff].clipId, 4);
+  assert.equal(events[handoff + 1].type, "buffer.start");
 });
 
 test("bounds the timeline and resets both records and node tracking on start", () => {

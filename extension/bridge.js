@@ -3,7 +3,7 @@
 
   if (location.pathname !== "/Content/Atom") return;
 
-  const commands = new Set(["status", "start", "stop", "mark"]);
+  const commands = new Set(["status", "start", "stop", "mark", "enable-continuation", "disable-continuation"]);
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || message?.type !== "voice-probe" || !commands.has(message.command)) return;
 

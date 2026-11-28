@@ -12,6 +12,7 @@
 </style>
 <h1>剧情语音诊断</h1>
 <p id="status" role="status">正在连接游戏页…</p>
+<label><input id="continueVoice" type="checkbox" disabled> 无声台词续播（实验）</label>
 <div>
   <button id="start" disabled>开始采样</button>
   <button id="stop" disabled>停止采样</button>
@@ -25,6 +26,7 @@
   <option value="story-exit">退出剧情</option>
   <option value="story-skip">跳过剧情</option>
   <option value="natural-end">让语音自然播完</option>
+  <option value="voice-volume">调整语音音量</option>
 </select>
 <button id="mark" disabled>添加</button>
 <pre id="events" aria-label="最近音频事件"></pre>

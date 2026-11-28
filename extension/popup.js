@@ -1,10 +1,18 @@
 "use strict";
 
 const elements = Object.fromEntries(
-  ["status", "start", "stop", "refresh", "scene", "mark", "events", "copy"]
+  ["status", "start", "stop", "refresh", "scene", "mark", "events", "copy", "continueVoice"]
     .map((id) => [id, document.getElementById(id)]),
 );
 let latest;
+const pathLabels = {
+  "scene-audio-stop": "场景音频停止",
+  "line-advance-stop": "翻页停止",
+  "story-skip-stop": "跳过剧情停止",
+  "direct-music-play": "音乐播放路径",
+  "direct-shared-play": "直接播放（共用路径）",
+  "deferred-shared-play": "异步播放（共用路径）",
+};
 
 function render(state) {
   latest = state?.error ? undefined : state;
@@ -15,11 +23,17 @@ function render(state) {
     + (state.schemaVersion >= 3 && !state.hooks?.unityImports ? " · 尚未找到 Unity 音频导入" : "")
   );
   elements.start.disabled = !latest || latest.recording;
+  elements.continueVoice.disabled = typeof latest?.continueVoice !== "boolean"
+    || !latest.hooks?.unityVolume || !latest.hooks?.start || !latest.hooks?.connect;
+  elements.continueVoice.checked = latest?.continueVoice === true;
   elements.stop.disabled = !latest?.recording;
   elements.mark.disabled = !latest?.recording;
   elements.copy.disabled = !latest?.events.length;
   elements.events.textContent = latest?.events.slice(-12).map((event) => (
     `${event.ms} ms  ${event.type}${event.id ? ` #${event.id}` : ""}${event.label ? ` ${event.label}` : ""}`
+      + (event.clipId ? ` · 音频 #${event.clipId}` : "")
+      + (event.type === "unity.volume" ? ` · 通道 #${event.channelId} = ${Number(event.volume.toFixed(4))}` : "")
+      + (Object.hasOwn(pathLabels, event.path) ? ` · ${pathLabels[event.path]}` : "")
   )).join("\n") ?? "";
 }
 
@@ -35,6 +49,11 @@ async function request(command = "status", marker) {
 }
 
 elements.start.addEventListener("click", () => request("start"));
+elements.continueVoice.addEventListener("change", () => {
+  const command = elements.continueVoice.checked ? "enable-continuation" : "disable-continuation";
+  elements.continueVoice.disabled = true;
+  request(command);
+});
 elements.stop.addEventListener("click", () => request("stop"));
 elements.refresh.addEventListener("click", () => request());
 elements.mark.addEventListener("click", () => request("mark", elements.scene.value));
