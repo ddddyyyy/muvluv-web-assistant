@@ -1,9 +1,11 @@
 {
   "manifest_version": 3,
   "name": "MuvLuv 剧情语音助手",
-  "version": "0.4.5",
-  "description": "在少女花园网页剧情翻到无声台词时续播对白，并记录音频诊断事件。",
+  "version": "0.4.6",
+  "description": "在少女花园网页上快捷切换剧情语音续播和整页静音。",
   "minimum_chrome_version": "111",
+  "permissions": ["storage"],
+  "background": { "service_worker": "tab-audio.js" },
   "action": { "default_popup": "popup.html" },
   "content_scripts": [
     {
@@ -18,6 +20,11 @@
       "all_frames": true,
       "run_at": "document_start",
       "js": ["bridge.js"]
+    },
+    {
+      "matches": ["https://play.games.dmm.co.jp/game/muvluv_ggx_538269*"],
+      "run_at": "document_idle",
+      "js": ["page-controls.js"]
     }
   ]
 }

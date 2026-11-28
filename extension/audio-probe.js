@@ -260,7 +260,6 @@
         channel.lastPlayClipId = args[0];
         channels.set(args[1], channel);
       }
-      if (!recording && !continueVoice) return Reflect.apply(original, this, args);
       const parent = activeUnityCall;
       const previousChannel = startingChannel;
       if (recording) activeUnityCall = ++nextUnityCall;
@@ -268,12 +267,12 @@
         try {
           const channelId = type === "unity.play" ? args[1] : args[0];
           const channel = channels.get(channelId);
-          const frames = recording || (continueVoice && (type === "unity.stop" || type === "unity.play"))
+          const frames = recording || type === "unity.play" || (continueVoice && type === "unity.stop")
             ? callSite(unityAudioCall) : [];
           const path = unityPath(type, frames);
           const clipLoad = type === "unity.play" ? clips.get(args[0]) : undefined;
-          if (continueVoice && type === "unity.stop") {
-            if (path === "line-advance-stop") {
+          if (type === "unity.stop") {
+            if (continueVoice && path === "line-advance-stop") {
               const source = channel?.playback?.source.deref();
               const knownKind = knownClipKind(channel, source);
               if (args[1] === 0 && knownKind !== "effect" && knownKind !== "music"
@@ -283,11 +282,11 @@
               } else if (recording && source && !knownKind) {
                 record({ type: "voice.unclassified", clipId: channel.lastPlayClipId });
               }
-            } else {
+            } else if (continueVoice) {
               clearContinuedVoice(path ?? "other-stop");
             }
             if (channel) channel.playback = undefined;
-          } else if (continueVoice && (type === "unity.play" || type === "unity.setPaused")) {
+          } else if (type === "unity.play" || type === "unity.setPaused") {
             if (type === "unity.setPaused" && args[1]) {
               if (channel) channel.playback = undefined;
             } else {
@@ -463,7 +462,7 @@
   const hooks = {
     connect: observe(nodePrototype, "connect", rememberConnection, { trackWhileIdle: true }),
     start: observe(bufferPrototype, "start", (source, args, wrapper) => {
-      if (continueVoice && startingChannel) {
+      if (startingChannel) {
         startingChannel.playback = {
           source: new WeakRef(source),
           when: Math.max(args[0] ?? 0, source.context.currentTime),
@@ -547,7 +546,7 @@
     } catch {
       return;
     }
-    if (request?.command === "enable-continuation" && unityVolumeFound && hooks.start && hooks.connect) {
+    if (request?.command === "enable-continuation") {
       continueVoice = true;
     } else if (request?.command === "disable-continuation") {
       continueVoice = false;

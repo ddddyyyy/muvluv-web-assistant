@@ -3,6 +3,22 @@
 
   if (location.pathname !== "/Content/Atom") return;
 
+  function applyContinuation(enabled) {
+    document.dispatchEvent(new CustomEvent("muvluv-voice-probe:request", {
+      detail: JSON.stringify({ command: enabled ? "enable-continuation" : "disable-continuation" }),
+    }));
+  }
+
+  let preferenceChanged = false;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes.continueVoice) return;
+    preferenceChanged = true;
+    applyContinuation(changes.continueVoice.newValue !== false);
+  });
+  chrome.storage.local.get({ continueVoice: true }).then(({ continueVoice }) => {
+    if (!preferenceChanged && continueVoice === false) applyContinuation(false);
+  }).catch(() => {});
+
   const commands = new Set(["status", "start", "stop", "mark", "enable-continuation", "disable-continuation"]);
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || message?.type !== "voice-probe" || !commands.has(message.command)) return;

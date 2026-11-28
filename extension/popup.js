@@ -1,7 +1,7 @@
 "use strict";
 
 const elements = Object.fromEntries(
-  ["status", "start", "stop", "refresh", "scene", "mark", "events", "copy", "continueVoice"]
+  ["status", "start", "stop", "refresh", "scene", "mark", "events", "copy", "continueVoice", "mute"]
     .map((id) => [id, document.getElementById(id)]),
 );
 let latest;
@@ -23,9 +23,6 @@ function render(state) {
     + (state.schemaVersion >= 3 && !state.hooks?.unityImports ? " · 尚未找到 Unity 音频导入" : "")
   );
   elements.start.disabled = !latest || latest.recording;
-  elements.continueVoice.disabled = typeof latest?.continueVoice !== "boolean"
-    || !latest.hooks?.unityVolume || !latest.hooks?.start || !latest.hooks?.connect;
-  elements.continueVoice.checked = latest?.continueVoice === true;
   elements.stop.disabled = !latest?.recording;
   elements.mark.disabled = !latest?.recording;
   elements.copy.disabled = !latest?.events.length;
@@ -49,11 +46,40 @@ async function request(command = "status", marker) {
 }
 
 elements.start.addEventListener("click", () => request("start"));
-elements.continueVoice.addEventListener("change", () => {
-  const command = elements.continueVoice.checked ? "enable-continuation" : "disable-continuation";
-  elements.continueVoice.disabled = true;
-  request(command);
+let storedContinuation = true;
+function showContinuation(enabled) {
+  storedContinuation = enabled;
+  elements.continueVoice.checked = enabled;
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.continueVoice) showContinuation(changes.continueVoice.newValue !== false);
 });
+chrome.storage.local.get({ continueVoice: true }).then(({ continueVoice }) => {
+  showContinuation(continueVoice !== false);
+  elements.continueVoice.disabled = false;
+}).catch(() => {});
+elements.continueVoice.addEventListener("change", async () => {
+  try {
+    await chrome.storage.local.set({ continueVoice: elements.continueVoice.checked });
+  } catch {
+    showContinuation(storedContinuation);
+  }
+});
+let tabMuted = false;
+async function requestMute(muted) {
+  elements.mute.disabled = true;
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const result = await chrome.tabs.sendMessage(tab.id, { type: "popup-game-audio", muted }, { frameId: 0 });
+    if (typeof result?.muted !== "boolean") throw new Error();
+    tabMuted = result.muted;
+    elements.mute.disabled = false;
+  } catch {
+    elements.mute.title = "请打开 FANZA X 游戏页后重试。";
+  }
+  elements.mute.checked = tabMuted;
+}
+elements.mute.addEventListener("change", () => requestMute(elements.mute.checked));
 elements.stop.addEventListener("click", () => request("stop"));
 elements.refresh.addEventListener("click", () => request());
 elements.mark.addEventListener("click", () => request("mark", elements.scene.value));
@@ -66,3 +92,4 @@ elements.copy.addEventListener("click", async () => {
   }
 });
 request();
+requestMute();

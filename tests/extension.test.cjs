@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const extension = path.join(__dirname, "..", "extension");
 const read = (file) => fs.readFileSync(path.join(extension, file), "utf8");
 
-function load({ pathname = "/Content/Atom", withProbe = true, framesForImport } = {}) {
+function load({ pathname = "/Content/Atom", withProbe = true, framesForImport, continueVoice = true } = {}) {
   class AudioNode extends EventTarget {
     connect(target) { return target; }
     disconnect() { this.disconnected = true; }
@@ -32,6 +32,7 @@ function load({ pathname = "/Content/Atom", withProbe = true, framesForImport } 
 
   const document = new EventTarget();
   let onMessage;
+  let onPreferenceChanged;
   const page = vm.createContext({
     document, AudioNode, AudioBufferSourceNode, CustomEvent, performance,
     location: { pathname },
@@ -48,7 +49,13 @@ function load({ pathname = "/Content/Atom", withProbe = true, framesForImport } 
   }
   const isolated = vm.createContext({
     document, CustomEvent, location: { pathname },
-    chrome: { runtime: { id: "test-extension", onMessage: { addListener(fn) { onMessage = fn; } } } },
+    chrome: {
+      runtime: { id: "test-extension", onMessage: { addListener(fn) { onMessage = fn; } } },
+      storage: {
+        local: { get: async () => ({ continueVoice }) },
+        onChanged: { addListener(fn) { onPreferenceChanged = fn; } },
+      },
+    },
   });
   if (withProbe) vm.runInContext(read("audio-probe.js"), page);
   vm.runInContext(read("bridge.js"), isolated);
@@ -57,6 +64,9 @@ function load({ pathname = "/Content/Atom", withProbe = true, framesForImport } 
     AudioBufferSourceNode,
     GainNode,
     AudioDestinationNode,
+    setContinuation(enabled) {
+      onPreferenceChanged?.({ continueVoice: { newValue: enabled } }, "local");
+    },
     instantiateUnity(moduleBytes, imports, streaming) {
       page.fixtureWasm = moduleBytes;
       page.fixtureImports = imports;
@@ -108,6 +118,16 @@ test("captures a correlated Web Audio sequence without suppressing native calls"
   assert.equal(events[2].when, 6);
   source.stop();
   assert.equal(send("status").events.length, 5);
+});
+
+test("restores saved continuation and applies changes to the current game frame", async () => {
+  const { send, setContinuation } = load({ continueVoice: false });
+  await Promise.resolve();
+  assert.equal(send("status").continueVoice, false);
+  setContinuation(true);
+  assert.equal(send("status").continueVoice, true);
+  setContinuation(false);
+  assert.equal(send("status").continueVoice, false);
 });
 
 test("correlates the same buffer across sources and records existing mixer paths", () => {
@@ -338,13 +358,15 @@ test("responds only in the game frame and only to the extension sender", () => {
 
 test("manifest references existing files and injects the probe into the main world early", () => {
   const manifest = JSON.parse(read("manifest.json"));
-  const [main, isolated] = manifest.content_scripts;
+  const [main, isolated, pageControls] = manifest.content_scripts;
   assert.equal(manifest.manifest_version, 3);
   assert.equal(main.world, "MAIN");
   assert.equal(main.run_at, "document_start");
   assert.equal(main.all_frames, true);
   assert.deepEqual(main.matches, isolated.matches);
-  for (const file of [manifest.action.default_popup, ...main.js, ...isolated.js]) {
+  assert.equal(pageControls.all_frames, undefined);
+  for (const file of [manifest.action.default_popup, manifest.background.service_worker,
+    ...main.js, ...isolated.js, ...pageControls.js]) {
     assert.ok(read(file).length > 0);
   }
 });
