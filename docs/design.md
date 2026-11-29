@@ -82,7 +82,7 @@ flowchart LR
 
 扩展独立于 Python 助手运行。Manifest V3 在游戏 iframe 开始加载时接入 Unity 与 Web Audio。普通翻页时，从当前播放位置续播已识别的对白，保留原来的播放速率和增益。下一句语音启动时结束旧语音。跳过、退出或关闭续播时清理续播音源。遇到用途不明的新音频时也会结束旧语音，避免叠播。
 
-游戏页右下角与扩展弹窗共享续播设置。静音由 Chrome 按标签页执行，游戏的音量配置继续按原值生效。详见 [扩展使用说明](../extension/README.md) 和 [诊断归档](../archive/extension-diagnostics/README.md)。
+游戏页右下角与扩展弹窗共享续播设置。静音由 Chrome 按标签页执行，游戏的音量配置继续按原值生效。详见 [扩展使用说明](https://github.com/ddddyyyy/muvluv-story-voice-extension) 和 [诊断归档](../archive/extension-diagnostics/README.md)。
 
 ## 实现顺序与验收
 

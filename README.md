@@ -4,7 +4,9 @@
 
 浏览器扩展已提供剧情语音续播与当前游戏标签页静音。Python 助手支持迷宫周回和模拟训练。
 
-[架构与功能设计](docs/design.md) · [迷宫周回与模板采集](docs/maze.md) · [剧情语音扩展](extension/README.md)
+[架构与功能设计](docs/design.md) · [迷宫周回与模板采集](docs/maze.md) · [剧情语音扩展](https://github.com/ddddyyyy/muvluv-story-voice-extension)
+
+扩展源码位于 `extension` 子模块。克隆本项目后，在项目根目录运行 `git submodule update --init --recursive`，然后在 Chrome 中加载 `extension` 目录。扩展测试可在项目根目录运行 `node --test extension/tests/extension.test.cjs`。
 
 ## 模拟训练
 
