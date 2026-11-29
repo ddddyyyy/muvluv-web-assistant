@@ -5,33 +5,10 @@
 <title>MuvLuv 剧情语音助手</title>
 <style>
   body { width: 315px; margin: 14px; font: 14px system-ui, sans-serif; color-scheme: light dark; }
-  h1, h2 { font-size: 16px; margin: 0 0 8px; }
-  h2 { margin-top: 16px; font-size: 14px; }
-  p { margin: 8px 0; }
-  button, select { font: inherit; margin: 3px 0; }
-  pre { max-height: 165px; overflow: auto; font-size: 11px; white-space: pre-wrap; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  label { display: block; margin: 6px 0; }
 </style>
 <h1>游戏音频</h1>
 <label><input id="continueVoice" type="checkbox" disabled> 无声台词续播</label>
-<div><label><input id="mute" type="checkbox" disabled> 静音当前游戏标签页</label></div>
-<h2>剧情语音诊断</h2>
-<p id="status" role="status">正在连接游戏页…</p>
-<div>
-  <button id="start" disabled>开始采样</button>
-  <button id="stop" disabled>停止采样</button>
-  <button id="refresh">刷新</button>
-</div>
-<label for="scene">场景标记</label>
-<select id="scene">
-  <option value="voice-line">播放一段语音</option>
-  <option value="unvoiced-next">推进到无语音台词</option>
-  <option value="voiced-next">推进到有语音台词</option>
-  <option value="story-exit">退出剧情</option>
-  <option value="story-skip">跳过剧情</option>
-  <option value="natural-end">让语音自然播完</option>
-  <option value="voice-volume">调整语音音量</option>
-</select>
-<button id="mark" disabled>添加</button>
-<pre id="events" aria-label="最近音频事件"></pre>
-<button id="copy" disabled>复制采样 JSON</button>
+<label><input id="mute" type="checkbox" disabled> 静音当前游戏标签页</label>
 <script src="popup.js" defer></script>

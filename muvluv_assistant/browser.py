@@ -1,0 +1,139 @@
+"""Capture and operate the game canvas through Playwright."""
+
+from dataclasses import dataclass
+import math
+from urllib.parse import urlsplit
+
+import cv2
+import numpy as np
+from playwright.sync_api import Frame as BrowserFrame, Locator, Page
+
+from .vision import HEIGHT, WIDTH
+
+GAME_URL = "https://play.games.dmm.co.jp/game/muvluv_ggx_538269"
+CANVAS_HOST = "api-game.muvluv-girls-garden.com"
+VIEWPORT = {"width": 1600, "height": 1000}
+Box = tuple[float, float, float, float]
+
+
+class CanvasUnavailable(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Frame:
+    image: np.ndarray
+    canvas: Locator
+    box: Box
+    document: float
+
+
+class GameBrowser:
+    def __init__(self, page: Page, game_url: str = GAME_URL, canvas_host: str = CANVAS_HOST):
+        self.page = page
+        self.game_url = game_url
+        self.canvas_host = canvas_host
+
+    def _canvas(self) -> tuple[Locator, BrowserFrame]:
+        current, target = urlsplit(self.page.url), urlsplit(self.game_url)
+        if (current.scheme, current.netloc, current.path.rstrip("/")) != (
+            target.scheme, target.netloc, target.path.rstrip("/")
+        ):
+            raise CanvasUnavailable("game page is not open")
+        candidates = []
+        for frame in self.page.frames:
+            url = urlsplit(frame.url)
+            if url.netloc != self.canvas_host or url.path.casefold() != "/content/atom":
+                continue
+            canvas = frame.locator("canvas#unity-canvas")
+            if canvas.count() == 1 and canvas.is_visible():
+                candidates.append((canvas, frame))
+        if len(candidates) != 1:
+            raise CanvasUnavailable("expected exactly one visible game canvas")
+        return candidates[0]
+
+    @staticmethod
+    def _box(
+        canvas: Locator, owner: BrowserFrame, target: tuple[float, float] | None = None,
+    ) -> Box:
+        # Accumulate DOM content origins explicitly. Chromium can omit iframe
+        # borders from Playwright's bounding_box() for out-of-process frames.
+        area = canvas.evaluate("element => element.getBoundingClientRect().toJSON()", timeout=1500)
+        x, y, width, height = area["x"], area["y"], area["width"], area["height"]
+        element = canvas
+        while True:
+            viewport = owner.evaluate("() => [innerWidth, innerHeight]")
+            if x < 0 or y < 0 or x + width > viewport[0] or y + height > viewport[1]:
+                raise CanvasUnavailable("game canvas is clipped; fit the whole game in the viewport")
+            hits = target is None or element.evaluate(
+                "(element, point) => element.ownerDocument.elementFromPoint(...point) === element",
+                [x + target[0] * width, y + target[1] * height],
+            )
+            if element is not canvas:
+                element.dispose()
+            if not hits:
+                raise CanvasUnavailable("game canvas did not pass the click hit test")
+            parent = owner.parent_frame
+            if parent is None:
+                break
+            element = owner.frame_element()
+            offsets = element.evaluate("""element => {
+                const rect = element.getBoundingClientRect();
+                const style = getComputedStyle(element);
+                const sx = rect.width / element.offsetWidth;
+                const sy = rect.height / element.offsetHeight;
+                return [rect.left + (element.clientLeft + parseFloat(style.paddingLeft)) * sx,
+                        rect.top + (element.clientTop + parseFloat(style.paddingTop)) * sy, sx, sy];
+            }""")
+            dx, dy, sx, sy = offsets
+            x, y, width, height = dx + x * sx, dy + y * sy, width * sx, height * sy
+            owner = parent
+        if not all(map(math.isfinite, (x, y, width, height))) or width <= 0 or height <= 0:
+            raise CanvasUnavailable("game canvas has no usable bounds")
+        return x, y, width, height
+
+    def capture(self) -> Frame:
+        canvas, owner = self._canvas()
+        document = owner.evaluate("() => performance.timeOrigin")
+        box = self._box(canvas, owner)
+        x, y, width, height = box
+        viewport = self.page.viewport_size
+        if viewport is None or x < 0 or y < 0 or x + width > viewport["width"] or y + height > viewport["height"]:
+            raise CanvasUnavailable("game canvas is clipped; fit the whole game in the viewport")
+        if abs(width / height - WIDTH / HEIGHT) > 0.04:
+            raise CanvasUnavailable("game canvas is not close to 16:9")
+        raw = self.page.screenshot(scale="css", timeout=5000)
+        if box != self._box(canvas, owner) or document != owner.evaluate("() => performance.timeOrigin"):
+            raise CanvasUnavailable("canvas moved or reloaded during capture")
+        pixels = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if pixels is None or pixels.shape[:2] != (viewport["height"], viewport["width"]):
+            raise CanvasUnavailable("unexpected screenshot dimensions")
+        left, top = math.ceil(x), math.ceil(y)
+        right, bottom = math.floor(x + width), math.floor(y + height)
+        if right - left < 32 or bottom - top < 18:
+            raise CanvasUnavailable("game canvas is too small")
+        crop = pixels[top:bottom, left:right]
+        crop_box = (left, top, right - left, bottom - top)
+        image = cv2.resize(crop, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA)
+        return Frame(image, canvas, crop_box, document)
+
+    def click(self, frame: Frame, point: tuple[float, float]) -> None:
+        canvas, owner = self._canvas()
+        if frame.document != owner.evaluate("() => performance.timeOrigin"):
+            raise CanvasUnavailable("game canvas reloaded after capture")
+        px, py = point
+        if not 0 <= px < WIDTH or not 0 <= py < HEIGHT:
+            raise CanvasUnavailable("click point is outside the crop")
+        left, top, width, height = frame.box
+        x, y = left + px * width / WIDTH, top + py * height / HEIGHT
+        before = self._box(canvas, owner)
+        bx, by, bw, bh = before
+        if (math.ceil(bx), math.ceil(by), math.floor(bx + bw), math.floor(by + bh)) != (
+            left, top, left + width, top + height
+        ):
+            raise CanvasUnavailable("canvas moved after capture")
+        if before != self._box(canvas, owner, ((x - bx) / bw, (y - by) / bh)) or (
+            frame.document != owner.evaluate("() => performance.timeOrigin")
+        ):
+            raise CanvasUnavailable("canvas moved or reloaded during click verification")
+        self.page.mouse.click(x, y)

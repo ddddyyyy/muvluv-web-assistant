@@ -1,0 +1,173 @@
+"""Load local game templates and recognize complete maze scenes."""
+
+from dataclasses import dataclass
+from pathlib import Path
+import math
+import tomllib
+
+import cv2
+import numpy as np
+
+from .maze import Kind, Observation, Scene
+from .shop import ShopPage, ShopProfile, Slot, Tab
+
+WIDTH, HEIGHT = 1280, 720
+
+
+@dataclass(frozen=True)
+class Template:
+    image: np.ndarray
+    region: tuple[int, int, int, int]
+    threshold: float
+    min_light: float = 0
+    max_light: float = 255
+
+    def match(self, frame: np.ndarray) -> tuple[float, float] | None:
+        x, y, width, height = self.region
+        scores = cv2.matchTemplate(
+            frame[y:y + height, x:x + width], self.image, cv2.TM_CCOEFF_NORMED
+        )
+        _, score, _, (left, top) = cv2.minMaxLoc(scores)
+        if not math.isfinite(score) or score < self.threshold:
+            return None
+        h, w = self.image.shape
+        level = frame[y + top:y + top + h, x + left:x + left + w].mean()
+        if not self.min_light <= level <= self.max_light:
+            return None
+        # Adjacent fits to the same image are not independent candidates.
+        scores[max(0, top - h // 2):top + h // 2 + 1,
+               max(0, left - w // 2):left + w // 2 + 1] = -1
+        if float(scores.max()) >= max(self.threshold, score - 0.04):
+            return None
+        return x + left + w / 2, y + top + h / 2
+
+
+class Vision:
+    def __init__(
+        self, templates: dict[str, Template], scenes: list[Scene], finish_shop: bool = False,
+        shop_profile: ShopProfile | None = None,
+    ):
+        self.templates = templates
+        self.scenes = scenes
+        self.finish_shop = finish_shop
+        self.shop_profile = shop_profile
+
+    @classmethod
+    def load(cls, manifest: Path) -> "Vision":
+        with manifest.open("rb") as file:
+            data = tomllib.load(file)
+        templates = {}
+        for name, spec in data["templates"].items():
+            region = tuple(spec["region"])
+            x, y, w, h = region
+            threshold = float(spec.get("threshold", 0.9))
+            if any(type(v) is not int for v in region) or min(x, y) < 0 or min(w, h) < 1:
+                raise ValueError(f"{name}: invalid region")
+            if x + w > WIDTH or y + h > HEIGHT or not 0 < threshold <= 1:
+                raise ValueError(f"{name}: region or threshold out of bounds")
+            path = manifest.parent / spec["file"]
+            image = cv2.imdecode(np.frombuffer(path.read_bytes(), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+            if image is None or image.shape[0] > h or image.shape[1] > w or image.std() < 1:
+                raise ValueError(f"{name}: invalid or featureless template")
+            min_light, max_light = float(spec.get("min_light", 0)), float(spec.get("max_light", 255))
+            if not 0 <= min_light <= max_light <= 255:
+                raise ValueError(f"{name}: invalid template brightness range")
+            templates[name] = Template(image, region, threshold, min_light, max_light)
+        scenes = []
+        for spec in data["scenes"]:
+            scenes.append(Scene(
+                name=spec["id"], kind=Kind(spec["kind"]), require=tuple(spec["require"]),
+                click=spec.get("click"), following=tuple(spec.get("next", [])),
+                floor=spec.get("floor"), timeout=float(spec.get("timeout", 30)),
+                retry=spec.get("retry", False),
+                click_offset=tuple(spec.get("click_offset", [0, 0])),
+                exclude=tuple(spec.get("exclude", [])),
+            ))
+        names = {scene.name for scene in scenes}
+        if len(names) != len(scenes):
+            raise ValueError("scene IDs must be unique")
+        for scene in scenes:
+            cls._validate(scene, names, templates)
+        if not {Kind.READY, Kind.VICTORY, Kind.STOP} <= {scene.kind for scene in scenes}:
+            raise ValueError("templates must include ready, victory and stop scenes")
+        finish_shop = data.get("finish_shop", False)
+        if type(finish_shop) is not bool:
+            raise ValueError("finish_shop must be a boolean")
+        shop_profile = cls._load_shop(data["shop"], templates) if "shop" in data else None
+        if any(scene.kind is Kind.SHOP for scene in scenes) and not shop_profile:
+            raise ValueError("shop scene requires a shop profile")
+        return cls(templates, scenes, finish_shop or shop_profile is not None, shop_profile)
+
+    @staticmethod
+    def _load_shop(spec: dict, templates: dict[str, Template]) -> ShopProfile:
+        pages = []
+        markers = {spec["zero"], spec["done"]}
+        for page in spec["pages"]:
+            tabs = tuple(Tab(**tab) for tab in page["tabs"])
+            slots = tuple(Slot(tuple(slot["enabled"]), tuple(slot["disabled"])) for slot in page["slots"])
+            if not tabs or not slots or any(not slot.enabled or not slot.disabled for slot in slots):
+                raise ValueError(f"{page['name']}: expected tabs and enabled/disabled button markers")
+            for tab in tabs:
+                markers.update(name for name in (tab.selected, tab.available, tab.locked) if name)
+            for slot in slots:
+                markers.update((*slot.enabled, *slot.disabled))
+            pages.append(ShopPage(page["name"], tabs, slots))
+        if not pages or not markers <= templates.keys():
+            raise ValueError("shop profile references missing pages or templates")
+        return ShopProfile(tuple(pages), spec["zero"], spec["done"])
+
+    @staticmethod
+    def _validate(scene: Scene, names: set[str], templates: dict[str, Template]) -> None:
+        if not scene.require or not set(scene.require) <= templates.keys():
+            raise ValueError(f"{scene.name}: missing or unknown scene markers")
+        if not set(scene.exclude) <= templates.keys() or set(scene.require) & set(scene.exclude):
+            raise ValueError(f"{scene.name}: invalid excluded scene markers")
+        if scene.click and (scene.click not in templates or not scene.following):
+            raise ValueError(f"{scene.name}: click requires a template and next scenes")
+        if len(scene.click_offset) != 2 or any(type(value) is not int for value in scene.click_offset):
+            raise ValueError(f"{scene.name}: click_offset must contain two integers")
+        if not set(scene.following) <= names - {scene.name}:
+            raise ValueError(f"{scene.name}: invalid next scene")
+        if scene.kind in (Kind.READY, Kind.STEP, Kind.RETURN) and not scene.click:
+            raise ValueError(f"{scene.name}: a click is required")
+        if scene.kind is Kind.READY and not scene.floor:
+            raise ValueError(f"{scene.name}: ready scene requires a floor identity")
+        if scene.floor is not None and (not isinstance(scene.floor, str) or not scene.floor.strip()):
+            raise ValueError(f"{scene.name}: floor must be a nonempty string")
+        if scene.kind in (Kind.WAIT, Kind.STOP) and scene.click:
+            raise ValueError(f"{scene.name}: blocking scenes cannot click")
+        if scene.kind is Kind.SHOP and (scene.click or not scene.following):
+            raise ValueError(f"{scene.name}: shop scene needs an exit transition and no fixed click")
+        if not math.isfinite(scene.timeout) or scene.timeout <= 0:
+            raise ValueError(f"{scene.name}: timeout must be positive")
+        if type(scene.retry) is not bool or (scene.retry and scene.kind not in (Kind.STEP, Kind.RETURN)):
+            raise ValueError(f"{scene.name}: retry is only allowed on ordinary navigation")
+
+    def observe(self, frame: np.ndarray, floor: str | None = None) -> Observation:
+        if frame.shape[:2] != (HEIGHT, WIDTH):
+            raise ValueError("frame must be normalized to 1280x720")
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        matches = {name: template.match(gray) for name, template in self.templates.items()}
+        scenes = [
+            scene for scene in self.scenes
+            if all(matches[name] is not None for name in scene.require)
+            and all(matches[name] is None for name in scene.exclude)
+            and not (scene.kind is Kind.RETURN and scene.floor is not None and scene.floor != floor)
+        ]
+        stops = [scene for scene in scenes if scene.kind is Kind.STOP]
+        waits = [scene for scene in scenes if scene.kind is Kind.WAIT]
+        if stops:
+            return Observation(stops[0])
+        if waits:
+            return Observation(waits[0])
+        if len(scenes) != 1:
+            detail = ", ".join(scene.name for scene in scenes) or "no scene matched"
+            return Observation(None, detail=detail)
+        scene = scenes[0]
+        if scene.kind is Kind.SHOP:
+            return Observation(scene, shop_matches=matches)
+        point = matches.get(scene.click) if scene.click else None
+        if point is not None:
+            x, y = (coordinate + offset for coordinate, offset in zip(point, scene.click_offset))
+            point = (x, y) if 0 <= x < WIDTH and 0 <= y < HEIGHT else None
+        return Observation(scene, point)

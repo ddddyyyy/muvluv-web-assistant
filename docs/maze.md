@@ -1,0 +1,72 @@
+# 迷宫同层周回
+
+助手从玩家选好的迷宫准备页启动。确认一轮胜利后计数，按模板描述的返回路径重开同一层。当前版本包含浏览器操作、识图和周回执行器。第 41 区域的本地实验模板覆盖了已采集的路线和商店画面，随机分支和自动周回仍需实测。
+
+## 安装与运行
+
+使用 Python 3.12。以下命令在仓库根目录运行，`python` 指当前项目的虚拟环境解释器。
+
+```text
+python -m pip install -r requirements.txt
+python -m muvluv_assistant capture
+python -m muvluv_assistant maze --rounds 2
+```
+
+默认使用已安装的 Chrome。也可以先执行 `python -m playwright install chromium`，再给 `capture` 或 `maze` 加上 `--browser chromium`。浏览器使用独立的 `.local/browser-profile/`，首次手动登录。准备好后在命令行按 Enter 开始，`Ctrl+C` 停止。运行结束后浏览器保留到玩家按 Enter 关闭。
+
+`maze` 默认读取 `.local/maze-templates/manifest.toml`，也可以传 `--templates` 指定路径。跑一轮时把 `--rounds` 设为 1。失败截图默认关闭，需要诊断时可指定 `--failure-image artifacts/maze-paused.png`。截图文件不会覆盖已有文件。
+
+## 从网页版采集模板
+
+1. 运行 `capture`。在浏览器里手动进入迷宫。每到一个关键页面，在终端按 Enter 保存一张 1280×720 画布截图。输入 `q` 退出。帧默认保存在 `artifacts/maze/`。
+2. 采集准备页层号、出战、路线卡片与选中态、确认、助战、加载、可用跳过、胜利结算、结算退出、原层入口、战败和可能出现的确认框。分别裁剪按钮与场景锚点。例如 `python -m muvluv_assistant crop artifacts/maze/ready.png .local/maze-templates/start.png 1000 600 100 40`。坐标为示例，具体数值以原图为准。
+3. 在模板清单里为各页面定义锚点和动作，搜索区域用归一化画布的 `[x, y, width, height]`。用 `python -m muvluv_assistant check --templates .local/maze-templates/manifest.toml artifacts/maze/ready.png` 核对场景和点击点，再验证整轮的关键帧。检查选层页时传入 `--floor`，值与配置里的原层标识一致。
+
+下面是一条准备页规则示例，模板路径相对清单文件。完整清单需要准备页、胜利页、停止页和实际流程中的其它规则。
+
+```toml
+[templates.floor_01]
+file = "floor-01.png"
+region = [20, 10, 350, 100]
+
+[templates.start]
+file = "start.png"
+region = [960, 510, 320, 200]
+threshold = 0.92
+
+[[scenes]]
+id = "ready_01"
+kind = "ready"
+require = ["floor_01", "start"]
+floor = "01"
+click = "start"
+next = ["route_options", "battle"]
+timeout = 120
+```
+
+- `ready` 需要能识别的层标识。每轮出战都和首次进入的层比对。
+- `step` 是单轮内的动作。选路线与确认路线要分成两个场景，使用能区分高亮前后的锚点。
+- `wait` 只等待，例如加载。将下一张应出现的可操作画面写进前一动作的 `next`，中间的加载画面不用列入。
+- `victory` 需要 `SEARCH RESULTS` 和整轮完成进度的共同证据。单场 `VICTORY` 属于 `step`。多轮时配置离开结算的点击和预期返回画面。清单顶层设置 `finish_shop = true` 后，最后一轮也走结算商店流程，返回原层入口时结束。
+- `return` 用于结算后重开。如果返回选层列表，给原层入口配置独立的 `floor` 和可唯一匹配的点击模板。看到其他层时不会点击它。
+- `stop` 用于战败、断线或消耗资源的确认框，优先于普通场景。结算商店退出时可能提示回收全部剩余矿石，默认在此暂停。只有确认重复点击没有额外影响的步骤才设置 `retry = true`。
+
+当路线或遗物标题比卡片内容稳定，可以用 `click_offset = [dx, dy]` 从匹配中心偏移到已校准的点击位置。偏移坐标以归一化画布像素为单位。
+
+## 结算商店
+
+采购顺序由模板的 `[[shop.pages]]` 决定。第 41 区域的本地配置依次检查 Daily 的各个 Tab、采掘、类型装备和神器。识别到可点的购买、强化或投入按钮时，每次点一次，然后重拍。识别到全部按钮变灰、材料不足或页签锁定后才继续。程序只需要核对按钮状态。退出前仍要确认右上角余额为零。若所有已配置页都无法继续购买且仍有余额，则留在商店等待人工处理。
+
+用第 41 区域的实战截图回放，已验证 Daily 技能报告 II 的购买和额度用尽、切回技能报告 I、余额为零后点「完了」。磁盘和单位 Tab 的样本为锁定态，采掘与其他分类的活跃按钮仍需实测。识别不到当前 Tab 或按钮状态时会暂停。实验配置在 `.local/maze-templates/area-041.toml`。
+
+商店场景配置为 `kind = "shop"`，用 `next` 指定退出后的原层入口。`[shop]` 配置归零和退出按钮的模板名，采购页依次定义选中态、可打开态或锁定态，以及每个按钮位的可点击和不可点击模板。可用 `min_light` / `max_light` 区分图形相同、亮度不同的按钮。
+
+识图遇到普通场景同时匹配时等待确认，超过截止时间就停。真实模板、原始截图和登录数据留在 Git 忽略目录。先验证一轮，再确认两次都从同一层出战且第二轮结算后停止。
+
+## 自动检查
+
+```text
+python -m unittest discover -s tests -p "test_maze*.py" -v
+```
+
+设置环境变量 `MUVLUV_TEST_BROWSER=1` 可在安装了 Chrome 的机器上运行浏览器集成用例。用例模拟嵌套 iframe，验证截图映射、画布移动和页面内遮挡。实际 FANZA X 页面与浏览器被其他窗口遮挡时的表现需要单独实测。

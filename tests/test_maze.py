@@ -1,0 +1,109 @@
+from dataclasses import replace
+import unittest
+
+from muvluv_assistant.maze import Kind, MazeRun, Observation, Scene
+
+
+READY = Scene("ready", Kind.READY, ("floor",), "start", ("route",), floor="A")
+ROUTE = Scene("route", Kind.STEP, ("route",), "confirm", ("result",), timeout=3, retry=True)
+WIN = Scene("result", Kind.VICTORY, ("result",), "leave", ("list",))
+LIST = Scene("list", Kind.RETURN, ("list",), "original", ("ready",), floor="A")
+LOSS = Scene("battle failed", Kind.STOP, ("defeat",))
+LOAD = Scene("loading", Kind.WAIT, ("loading",))
+
+
+class MazeTests(unittest.TestCase):
+    def setUp(self):
+        self.run = MazeRun(2)
+        self.now = 100.0
+
+    def observe(self, scene, point=(25, 40)):
+        self.now += 0.4
+        return self.run.observe(Observation(scene, point), self.now)
+
+    def stable(self, scene, point=(25, 40)):
+        self.observe(scene, point)
+        return self.observe(scene, point)
+
+    def finish_round(self):
+        self.assertEqual(self.stable(READY).action, "click")
+        self.assertEqual(self.observe(LOAD).action, "wait")
+        self.assertEqual(self.stable(ROUTE).action, "click")
+        return self.stable(WIN)
+
+    def test_two_rounds_count_one_victory_each_and_stop_before_reopen(self):
+        self.assertEqual(self.finish_round().action, "click")
+        self.assertEqual(self.stable(WIN).action, "wait")
+        self.assertEqual(self.run.completed, 1)
+        self.assertEqual(self.stable(LIST).action, "click")
+        self.assertEqual(self.finish_round().action, "done")
+        self.assertEqual(self.run.completed, 2)
+        self.assertEqual(self.stable(READY).action, "done")
+
+    def test_ready_floor_change_stops_before_start(self):
+        self.assertEqual(self.finish_round().action, "click")
+        self.assertEqual(self.stable(LIST).action, "click")
+        changed = replace(READY, floor="B")
+        result = self.stable(changed)
+        self.assertEqual(result.action, "stop")
+        self.assertIn("floor changed", result.detail)
+
+    def test_battle_failure_preempts_expected_transition(self):
+        self.assertEqual(self.stable(READY).action, "click")
+        result = self.observe(LOSS)
+        self.assertEqual(result.detail, "battle failed")
+        self.assertEqual(self.run.completed, 0)
+
+    def test_start_confirmation_timeout_never_clicks_again(self):
+        self.assertEqual(self.stable(READY).action, "click")
+        self.now += 31
+        self.assertEqual(self.stable(READY).action, "stop")
+
+    def test_safe_action_retries_once(self):
+        self.assertEqual(self.stable(READY).action, "click")
+        self.assertEqual(self.stable(ROUTE).action, "click")
+        self.observe(ROUTE)
+        self.now += 4
+        self.assertEqual(self.observe(ROUTE).action, "click")
+        self.observe(ROUTE)
+        self.now += 4
+        self.assertEqual(self.observe(ROUTE).action, "stop")
+
+    def test_single_round_needs_no_settlement_click(self):
+        self.run = MazeRun(1)
+        self.assertEqual(self.stable(READY).action, "click")
+        self.assertEqual(self.stable(ROUTE).action, "click")
+        self.assertEqual(self.stable(WIN, None).action, "done")
+
+    def test_final_round_can_finish_shop_without_reopening_floor(self):
+        self.run = MazeRun(1, finish_shop=True)
+        self.assertEqual(self.finish_round().action, "click")
+        self.assertEqual(self.stable(LIST).action, "done")
+        self.assertEqual(self.run.completed, 1)
+
+    def test_final_round_still_stops_at_unspent_ore(self):
+        self.run = MazeRun(1, finish_shop=True)
+        self.assertEqual(self.finish_round().action, "click")
+        ore = Scene("unspent ore", Kind.STOP, ("positive balance",))
+        self.assertEqual(self.observe(ore).detail, "unspent ore")
+
+    def test_victory_counts_before_delayed_continue_is_visible(self):
+        self.assertEqual(self.stable(READY).action, "click")
+        self.assertEqual(self.stable(ROUTE).action, "click")
+        self.assertEqual(self.stable(WIN, None).action, "wait")
+        self.assertEqual(self.run.completed, 1)
+        self.assertEqual(self.observe(WIN).action, "click")
+        self.assertEqual(self.run.completed, 1)
+
+    def test_cannot_start_from_stale_settlement(self):
+        self.assertEqual(self.stable(WIN).action, "stop")
+        self.assertEqual(self.run.completed, 0)
+
+    def test_unmatched_scene_expires_without_clicking(self):
+        self.assertEqual(self.observe(None).action, "wait")
+        self.now += 31
+        self.assertEqual(self.observe(None).action, "stop")
+
+
+if __name__ == "__main__":
+    unittest.main()

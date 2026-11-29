@@ -1,0 +1,97 @@
+import unittest
+
+from muvluv_assistant.maze import Kind, MazeRun, Observation, Scene
+from muvluv_assistant.shop import ShopPage, ShopProfile, ShopSweep, Slot, Tab
+
+
+def page(name, locked=None, parent=None):
+    tabs = (Tab(f"{name}-on", f"{name}-off", locked),)
+    return ShopPage(name, (parent, *tabs) if parent else tabs, (
+        Slot((f"{name}-pink",), (f"{name}-grey",)),
+    ))
+
+
+DAILY = Tab("daily-on", "daily-off")
+PROFILE = ShopProfile((
+    page("reports-i", parent=DAILY), page("reports-ii", parent=DAILY),
+    page("disk", "disk-locked", DAILY), page("mining"), page("other"),
+), "zero", "done")
+MARKERS = {
+    marker for p in PROFILE.pages for t in p.tabs
+    for marker in (t.selected, t.available, t.locked) if marker
+} | {
+    marker for p in PROFILE.pages for s in p.slots for marker in (*s.enabled, *s.disabled)
+} | {"zero", "done"}
+
+
+def matches(*found):
+    return {marker: ((10, 20) if marker in found else None) for marker in MARKERS}
+
+
+class ShopTests(unittest.TestCase):
+    def setUp(self):
+        self.sweep = ShopSweep(PROFILE)
+        self.now = 100
+
+    def observe(self, *found):
+        self.now += 1
+        return self.sweep.observe(matches(*found), self.now)
+
+    def action(self, *found):
+        self.observe(*found)
+        return self.observe(*found)
+
+    def test_repeats_without_reading_a_balance_delta_until_grey(self):
+        frame = ("daily-on", "reports-i-on", "reports-i-pink", "done")
+        self.assertEqual(self.action(*frame).kind, "buy")
+        self.assertEqual(self.action(*frame).kind, "buy")
+        next_tab = ("daily-on", "reports-i-on", "reports-i-grey", "reports-ii-off")
+        self.assertEqual(self.action(*next_tab).kind, "wait")
+        self.assertEqual(self.observe(*next_tab).name, "open reports-ii")
+        self.assertEqual(self.action("daily-on", "reports-ii-on", "reports-ii-pink").kind, "buy")
+
+    def test_locked_daily_tab_is_skipped_before_mining_and_other(self):
+        self.sweep.index = 2
+        prior = ("daily-on", "disk-locked", "mining-off")
+        self.assertEqual(self.action(*prior).kind, "wait")
+        self.assertEqual(self.observe(*prior).name, "open mining")
+        self.assertEqual(self.action("mining-on", "mining-pink").kind, "buy")
+        later = ("mining-on", "mining-grey", "other-off")
+        self.assertEqual(self.action(*later).kind, "wait")
+        self.assertEqual(self.observe(*later).name, "open other")
+        self.assertEqual(self.action("other-on", "other-pink").kind, "buy")
+
+    def test_finishes_only_when_zero_is_visible(self):
+        self.sweep.index = 4
+        self.assertEqual(self.action("other-on", "other-grey", "done").kind, "stop")
+        action = self.action("zero", "done")
+        self.assertEqual((action.kind, action.point), ("finish", (10, 20)))
+
+    def test_missing_or_ambiguous_button_does_not_advance(self):
+        self.assertEqual(self.action("daily-on", "reports-i-on").kind, "wait")
+        ambiguous = ("daily-on", "reports-i-on", "reports-i-pink", "reports-i-grey")
+        self.assertEqual(self.action(*ambiguous).kind, "wait")
+        self.assertEqual(self.sweep.index, 0)
+
+    def test_tab_must_be_visibly_selected_to_buy(self):
+        self.assertEqual(self.action("daily-off").kind, "tab")
+        self.assertEqual(self.action("reports-i-on", "reports-i-pink").kind, "wait")
+        self.now += 8
+        self.assertEqual(self.observe("reports-i-on", "reports-i-pink").kind, "stop")
+
+    def test_maze_finishes_last_shop_then_stops_at_original_entry(self):
+        run = MazeRun(1, finish_shop=True, shop_profile=PROFILE)
+        ready = Scene("ready", Kind.READY, ("r",), "go", ("win",), "41")
+        win = Scene("win", Kind.VICTORY, ("w",), "next", ("shop",))
+        shop = Scene("shop", Kind.SHOP, ("s",), following=("entry",))
+        entry = Scene("entry", Kind.RETURN, ("e",), "prepare", ("ready",), "41")
+        for time, scene in [(0, ready), (2, win)]:
+            observation = Observation(scene, (10, 20))
+            run.observe(observation, time)
+            self.assertEqual(run.observe(observation, time + 1).action, "click")
+        observation = Observation(shop, shop_matches=matches("zero", "done"))
+        run.observe(observation, 4)
+        self.assertEqual(run.observe(observation, 5).action, "wait")
+        self.assertEqual(run.observe(observation, 6).point, (10, 20))
+        run.observe(Observation(entry, (10, 20)), 7)
+        self.assertEqual(run.observe(Observation(entry, (10, 20)), 8).action, "done")
