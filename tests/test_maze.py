@@ -9,6 +9,8 @@ ROUTE = Scene("route", Kind.STEP, ("route",), "confirm", ("result",), timeout=3,
 WIN = Scene("result", Kind.VICTORY, ("result",), "leave", ("list",))
 LIST = Scene("list", Kind.RETURN, ("list",), "original", ("ready",), floor="A")
 LOSS = Scene("battle failed", Kind.STOP, ("defeat",))
+DEFEAT = Scene("defeat", Kind.DEFEAT, ("defeat",), "next", ("defeat-summary",))
+DEFEAT_SUMMARY = Scene("defeat-summary", Kind.RETURN, ("summary",), "next", ("list",))
 LOAD = Scene("loading", Kind.WAIT, ("loading",))
 
 
@@ -53,6 +55,18 @@ class MazeTests(unittest.TestCase):
         result = self.observe(LOSS)
         self.assertEqual(result.detail, "battle failed")
         self.assertEqual(self.run.completed, 0)
+
+    def test_defeat_settles_once_and_the_final_attempt_returns_without_reopening(self):
+        for attempt in (1, 2):
+            self.assertEqual(self.stable(READY).action, "click")
+            self.assertEqual(self.stable(ROUTE).action, "click")
+            self.assertEqual(self.stable(DEFEAT).detail, "defeat")
+            self.assertEqual(self.stable(DEFEAT).action, "wait")
+            self.assertEqual((self.run.completed, self.run.defeats), (attempt, attempt))
+            self.assertEqual(self.stable(DEFEAT_SUMMARY).detail, "defeat-summary")
+            expected = "click" if attempt == 1 else "done"
+            self.assertEqual(self.stable(LIST).action, expected)
+        self.assertEqual(self.stable(READY).action, "done")
 
     def test_start_confirmation_timeout_never_clicks_again(self):
         self.assertEqual(self.stable(READY).action, "click")
@@ -103,6 +117,23 @@ class MazeTests(unittest.TestCase):
         self.assertEqual(self.observe(None).action, "wait")
         self.now += 31
         self.assertEqual(self.observe(None).action, "stop")
+
+    def test_unmatched_scene_expires_during_a_navigation_retry(self):
+        route = replace(ROUTE, retry_delay=1, timeout=3)
+        self.assertEqual(self.stable(READY).action, "click")
+        self.assertEqual(self.stable(route).action, "click")
+        self.now += 1
+        self.assertEqual(self.observe(None).action, "wait")
+        self.now += 2
+        self.assertEqual(self.observe(None).detail, "no confirmation after route")
+
+    def test_late_expected_scene_is_confirmed_after_browser_resumes(self):
+        self.assertEqual(self.stable(READY).action, "click")
+        self.assertEqual(self.stable(ROUTE).action, "click")
+        self.now += 10
+        self.assertEqual(self.observe(WIN).action, "wait")
+        self.assertEqual(self.observe(WIN).action, "click")
+        self.assertEqual(self.run.completed, 1)
 
     def test_retry_delay_and_max_retries(self):
         skip = Scene(

@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from muvluv_assistant.maze import Kind, MazeRun, Observation, Scene
 from muvluv_assistant.shop import ShopPage, ShopProfile, ShopSweep, Slot, Tab
@@ -71,6 +72,29 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(self.action("daily-on", "reports-i-on").kind, "wait")
         ambiguous = ("daily-on", "reports-i-on", "reports-i-pink", "reports-i-grey")
         self.assertEqual(self.action(*ambiguous).kind, "wait")
+        self.assertEqual(self.sweep.index, 0)
+
+    def test_upgrade_scan_moves_on_after_no_buy_button_but_keeps_buying_when_one_appears(self):
+        mining, other = PROFILE.pages[-2:]
+        self.sweep = ShopSweep(replace(PROFILE, pages=(replace(mining, allow_unmarked_slots=True), other)))
+        unmarked = ("mining-on", "other-off", "done")
+        self.assertIn("unrecognized button state in mining", self.action(*unmarked).name)
+        self.assertEqual(self.action("mining-on", "mining-pink").kind, "buy")
+        for _ in range(4):
+            self.assertEqual(self.observe(*unmarked).kind, "wait")
+            self.assertEqual(self.sweep.index, 0)
+        self.assertEqual(self.observe(*unmarked).name, "open other")
+        self.assertEqual(self.observe(*unmarked).kind, "tab")
+        self.assertEqual(self.action("other-on", "other-pink", "done").kind, "buy")
+        self.assertEqual(self.action("other-on", "other-grey", "done").kind, "stop")
+
+    def test_upgrade_scan_waits_when_enabled_and_disabled_markers_conflict(self):
+        mining = replace(PROFILE.pages[-2], allow_unmarked_slots=True)
+        self.sweep = ShopSweep(replace(PROFILE, pages=(mining,)))
+        found = ("mining-on", "mining-pink", "mining-grey", "done")
+        self.observe(*found)
+        self.now += 10
+        self.assertIn("conflicting button markers in mining", self.observe(*found).name)
         self.assertEqual(self.sweep.index, 0)
 
     def test_tab_must_be_visibly_selected_to_buy(self):

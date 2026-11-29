@@ -13,6 +13,7 @@ class Kind(Enum):
     WAIT = "wait"
     POPUP = "popup"
     VICTORY = "victory"
+    DEFEAT = "defeat"
     RETURN = "return"
     SHOP = "shop"
     STOP = "stop"
@@ -61,7 +62,9 @@ class MazeRun:
         self.finish_shop = finish_shop
         self.shop_profile = shop_profile
         self.shop: ShopSweep | None = None
+        self.shop_wait = ""
         self.completed = 0
+        self.defeats = 0
         self.floor: str | None = None
         self.phase = Kind.READY
         self.pending: Scene | None = None
@@ -109,6 +112,8 @@ class MazeRun:
         if self.deadline is None:
             self.deadline = now + 30
         if now >= self.deadline:
+            if scene and scene.kind is Kind.SHOP and self.shop_wait:
+                return Decision("stop", f"shop timed out: {self.shop_wait}")
             return Decision("stop", f"no actionable scene: {observation.detail or scene}")
         if not stable or scene is None or scene.kind is Kind.WAIT:
             return Decision("wait")
@@ -119,21 +124,23 @@ class MazeRun:
         if scene.floor is not None and self.floor is not None and scene.floor != self.floor:
             return Decision("stop", f"floor changed: expected {self.floor}, found {scene.floor}")
         if (
-            self.finish_shop and self.completed == self.rounds and self.phase is Kind.RETURN
+            self.completed == self.rounds and self.phase is Kind.RETURN
             and (scene.kind is Kind.READY or (scene.kind is Kind.RETURN and scene.floor is not None))
         ):
             return Decision("done", "round limit reached and shop closed")
-        if scene.kind is Kind.VICTORY:
+        if scene.kind in (Kind.VICTORY, Kind.DEFEAT):
             if self.phase is Kind.STEP:
                 self.completed += 1
-                if self.completed == self.rounds and not self.finish_shop:
+                if scene.kind is Kind.DEFEAT:
+                    self.defeats += 1
+                elif self.completed == self.rounds and not self.finish_shop:
                     return Decision("done", "round limit reached")
                 self.phase = Kind.RETURN
                 self.settlement = scene
                 self.round_deadline = now + self.round_timeout
                 self.deadline = now + scene.timeout
             elif self.phase is not Kind.RETURN or scene != self.settlement:
-                return Decision("stop", f"unexpected victory during {self.phase.value}")
+                return Decision("stop", f"unexpected {scene.kind.value} during {self.phase.value}")
         elif scene.kind is Kind.READY and self.phase in (Kind.READY, Kind.RETURN):
             if scene.floor is None:
                 return Decision("stop", "floor could not be identified")
@@ -143,6 +150,7 @@ class MazeRun:
             self.phase = Kind.STEP
             self.settlement = None
             self.shop = None
+            self.shop_wait = ""
             self.round_deadline = now + self.round_timeout
         elif scene.kind is not self.phase:
             return Decision("stop", f"unexpected {scene.name} during {self.phase.value}")
@@ -164,16 +172,24 @@ class MazeRun:
             return Decision(click.action, action.name, action.point)
         if action.kind in ("tab", "buy"):
             self.deadline = now + scene.timeout
+            self.shop_wait = ""
             return Decision("click", action.name, action.point)
         if action.kind == "stop":
             return Decision("stop", action.name)
+        self.shop_wait = action.name
         return Decision("wait", action.name)
 
     def _transition(self, observation: Observation, stable: bool, now: float) -> Decision | None:
         pending = self.pending
         assert pending is not None and self.deadline is not None
         scene = observation.scene
-        if stable and scene and scene.name in pending.following:
+        if scene and (
+            scene.name in pending.following or (scene.kind is Kind.DEFEAT and self.phase is Kind.STEP)
+        ):
+            if not stable:
+                # A resumed browser can deliver the expected frame after the old deadline.
+                # Confirm it on the next observation before allowing another click.
+                return Decision("wait")
             self.pending = None
             self.deadline = None
             self.retries = 0
@@ -184,7 +200,7 @@ class MazeRun:
             return Decision("stop", f"unexpected transition: {pending.name} -> {scene.name}")
         max_retries = pending.max_retries if pending.max_retries is not None else 1
         if pending.retry and self.retry_at is not None and now >= self.retry_at and self.retries < max_retries:
-            if scene is None:
+            if scene is None and now < self.deadline:
                 # Button obscured by animation (no scene recognised). Reset the retry window
                 # without consuming a retry attempt; keep waiting for the button to reappear.
                 self.retry_at = now + (pending.retry_delay if pending.retry_delay is not None else pending.timeout)

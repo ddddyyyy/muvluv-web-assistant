@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -55,6 +56,11 @@ require = ["loss"]
     def test_duplicate_buttons_are_rejected(self):
         self.frame[30:42, 150:178] = self.icon[:, :, None]
         self.assertIsNone(self.template.match(cv2.cvtColor(self.frame, cv2.COLOR_BGR2GRAY)))
+
+    def test_topmost_option_is_chosen_even_when_the_lower_option_also_matches(self):
+        self.frame[55:67, 90:118] = self.icon[:, :, None]
+        options = replace(self.template, topmost=True)
+        self.assertEqual(options.match(cv2.cvtColor(self.frame, cv2.COLOR_BGR2GRAY)), (104, 36))
 
     def test_same_button_shape_does_not_match_as_enabled_when_grey(self):
         grey = cv2.cvtColor(self.frame, cv2.COLOR_BGR2GRAY)

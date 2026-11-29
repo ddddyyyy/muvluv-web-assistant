@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 Point = tuple[float, float]
 Matches = dict[str, Point | None]
+UNMARKED_SLOT_GRACE = 3.0
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class ShopPage:
     name: str
     tabs: tuple[Tab, ...]
     slots: tuple[Slot, ...]
+    allow_unmarked_slots: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,7 @@ class ShopSweep:
         self.selected_by: Tab | None = None
         self.tab_deadline = 0.0
         self.next_click = 0.0
+        self.unmarked_since: float | None = None
 
     def observe(self, matches: Matches, now: float) -> ShopAction:
         if matches[self.profile.zero] is not None:
@@ -65,6 +68,7 @@ class ShopSweep:
             for tab in page.tabs:
                 if matches[tab.selected] is not None:
                     continue
+                self.unmarked_since = None
                 if tab.locked and matches[tab.locked] is not None:
                     break
                 point = matches[tab.available] if tab.available else None
@@ -74,7 +78,7 @@ class ShopSweep:
                     self.tab_deadline = now + 8
                 return action
             else:
-                action = self._purchase(page, matches)
+                action = self._purchase(page, matches, now)
                 if action is not None:
                     return self._confirm(action, now)
             # Require two matching frames before leaving a locked or exhausted page.
@@ -82,23 +86,38 @@ class ShopSweep:
             if action.kind == "wait":
                 return action
             self.index += 1
+            self.unmarked_since = None
         return ShopAction("stop", "shop exhausted but ore is not zero")
 
-    @staticmethod
-    def _purchase(page: ShopPage, matches: Matches) -> ShopAction | None:
-        unknown = False
-        for slot in page.slots:
+    def _purchase(self, page: ShopPage, matches: Matches, now: float) -> ShopAction | None:
+        unmarked = []
+        ambiguous = []
+        for index, slot in enumerate(page.slots, 1):
             enabled = [matches[name] for name in slot.enabled if matches[name] is not None]
             disabled = any(matches[name] is not None for name in slot.disabled)
             if len(enabled) == 1 and not disabled:
+                self.unmarked_since = None
                 return ShopAction("buy", f"buy or upgrade in {page.name}", enabled[0])
-            if not disabled or enabled:
-                unknown = True
-        if unknown:
-            return ShopAction("wait", f"unrecognized button state in {page.name}")
+            if enabled:
+                ambiguous.append(index)
+            elif not disabled:
+                unmarked.append(index)
+        if ambiguous:
+            self.unmarked_since = None
+            return ShopAction("wait", f"conflicting button markers in {page.name} slots {ambiguous}")
+        if not unmarked:
+            self.unmarked_since = None
+            return None
+        if self.unmarked_since is None:
+            self.unmarked_since = now
+        if not page.allow_unmarked_slots or now - self.unmarked_since < UNMARKED_SLOT_GRACE:
+            return ShopAction("wait", f"unrecognized button state in {page.name} slots {unmarked}")
         return None
 
     def _confirm(self, action: ShopAction, now: float) -> ShopAction:
+        if action.kind == "wait":
+            self.last_action = None
+            return action
         stable = self.last_action == action
         self.last_action = action
         if action.kind != "next" and action.point is None:

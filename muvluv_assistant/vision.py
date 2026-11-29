@@ -21,19 +21,30 @@ class Template:
     threshold: float
     min_light: float = 0
     max_light: float = 255
+    topmost: bool = False
 
     def match(self, frame: np.ndarray) -> tuple[float, float] | None:
         x, y, width, height = self.region
         scores = cv2.matchTemplate(
             frame[y:y + height, x:x + width], self.image, cv2.TM_CCOEFF_NORMED
         )
-        _, score, _, (left, top) = cv2.minMaxLoc(scores)
+        h, w = self.image.shape
+        if self.topmost:
+            rows = np.flatnonzero(np.any(scores >= self.threshold, axis=1))
+            if not rows.size:
+                return None
+            start = int(rows[0])
+            _, score, _, (left, top) = cv2.minMaxLoc(scores[start:start + h // 2 + 1])
+            top += start
+        else:
+            _, score, _, (left, top) = cv2.minMaxLoc(scores)
         if not math.isfinite(score) or score < self.threshold:
             return None
-        h, w = self.image.shape
         level = frame[y + top:y + top + h, x + left:x + left + w].mean()
         if not self.min_light <= level <= self.max_light:
             return None
+        if self.topmost:
+            return x + left + w / 2, y + top + h / 2
         # Adjacent fits to the same image are not independent candidates.
         scores[max(0, top - h // 2):top + h // 2 + 1,
                max(0, left - w // 2):left + w // 2 + 1] = -1
@@ -72,7 +83,10 @@ class Vision:
             min_light, max_light = float(spec.get("min_light", 0)), float(spec.get("max_light", 255))
             if not 0 <= min_light <= max_light <= 255:
                 raise ValueError(f"{name}: invalid template brightness range")
-            templates[name] = Template(image, region, threshold, min_light, max_light)
+            topmost = spec.get("topmost", False)
+            if type(topmost) is not bool:
+                raise ValueError(f"{name}: topmost must be a boolean")
+            templates[name] = Template(image, region, threshold, min_light, max_light, topmost)
         scenes = []
         for spec in data["scenes"]:
             scenes.append(Scene(
@@ -113,7 +127,10 @@ class Vision:
                 markers.update(name for name in (tab.selected, tab.available, tab.locked) if name)
             for slot in slots:
                 markers.update((*slot.enabled, *slot.disabled))
-            pages.append(ShopPage(page["name"], tabs, slots))
+            allow_unmarked_slots = page.get("allow_unmarked_slots", False)
+            if type(allow_unmarked_slots) is not bool:
+                raise ValueError(f"{page['name']}: allow_unmarked_slots must be a boolean")
+            pages.append(ShopPage(page["name"], tabs, slots, allow_unmarked_slots))
         if not pages or not markers <= templates.keys():
             raise ValueError("shop profile references missing pages or templates")
         return ShopProfile(tuple(pages), spec["zero"], spec["done"])
@@ -130,7 +147,7 @@ class Vision:
             raise ValueError(f"{scene.name}: click_offset must contain two integers")
         if not set(scene.following) <= names - {scene.name}:
             raise ValueError(f"{scene.name}: invalid next scene")
-        if scene.kind in (Kind.READY, Kind.STEP, Kind.RETURN, Kind.POPUP) and not scene.click:
+        if scene.kind in (Kind.READY, Kind.STEP, Kind.RETURN, Kind.POPUP, Kind.DEFEAT) and not scene.click:
             raise ValueError(f"{scene.name}: a click is required")
         if scene.kind is Kind.READY and not scene.floor:
             raise ValueError(f"{scene.name}: ready scene requires a floor identity")
@@ -161,10 +178,13 @@ class Vision:
             and not (scene.kind is Kind.RETURN and scene.floor is not None and scene.floor != floor)
         ]
         stops = [scene for scene in scenes if scene.kind is Kind.STOP]
-        waits = [scene for scene in scenes if scene.kind is Kind.WAIT]
-        popups = [scene for scene in scenes if scene.kind is Kind.POPUP]
         if stops:
             return Observation(stops[0])
+        defeats = [scene for scene in scenes if scene.kind is Kind.DEFEAT]
+        if defeats:
+            scenes = defeats
+        waits = [scene for scene in scenes if scene.kind is Kind.WAIT]
+        popups = [scene for scene in scenes if scene.kind is Kind.POPUP]
         if waits:
             return Observation(waits[0])
         if popups:
