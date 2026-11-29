@@ -1,9 +1,13 @@
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
-from muvluv_assistant.browser import CANVAS_HOST, GAME_URL, VIEWPORT, CanvasUnavailable, GameBrowser
+from muvluv_assistant.browser import (
+    CANVAS_HOST, GAME_URL, VIEWPORT, CanvasUnavailable, GameBrowser, open_assistant_browser,
+)
 from muvluv_assistant.vision import HEIGHT, WIDTH
 
 
@@ -65,3 +69,32 @@ class BrowserTests(unittest.TestCase):
         with self.assertRaisesRegex(CanvasUnavailable, "hit test"):
             self.browser.click(frame, (640, 360))
         self.assertIsNone(frame.canvas.get_attribute("data-clicked"))
+
+
+@unittest.skipUnless(os.environ.get("MUVLUV_TEST_BROWSER"), "set MUVLUV_TEST_BROWSER=1 to launch Chrome")
+class AssistantBrowserTests(unittest.TestCase):
+    def test_dedicated_chrome_loads_voice_controls_and_retains_profile_on_restart(self):
+        with TemporaryDirectory() as directory, sync_playwright() as playwright:
+            profile = Path(directory) / "game profile"
+            for repeat in (False, True):
+                with open_assistant_browser(playwright.chromium, profile, "chrome") as context:
+                    page = context.pages[0]
+                    page.route(GAME_URL, lambda route: route.fulfill(
+                        content_type="text/html", body="<p>Test game</p>"
+                    ))
+                    page.goto(GAME_URL)
+                    expect(page.locator("muvluv-audio-controls")).to_be_visible()
+                    worker = next(iter(context.service_workers), None)
+                    if worker is None:
+                        worker = context.wait_for_event("serviceworker", timeout=5000)
+                    if not repeat:
+                        page.evaluate("localStorage.setItem('game-ready', 'yes')")
+                        worker.evaluate("chrome.storage.local.set({continueVoice: false})")
+                    else:
+                        self.assertEqual(page.evaluate("localStorage.getItem('game-ready')"), "yes")
+                        self.assertEqual(worker.evaluate("chrome.storage.local.get('continueVoice')"), {"continueVoice": False})
+                    page.goto("chrome://version/")
+                    command_line = page.locator("#command_line").inner_text()
+                    self.assertIn("--remote-debugging-pipe", command_line)
+                    self.assertNotIn("--remote-debugging-port", command_line)
+                    self.assertEqual(Path(page.locator("#profile_path").inner_text()).parent, profile.resolve())

@@ -1,6 +1,4 @@
 import base64
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -8,8 +6,10 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-from muvluv_assistant.__main__ import _find_or_open_game_page, _wait_for_open_game, discover_cdp_url, run_maze
-from muvluv_assistant.browser import GAME_URL, CanvasNotReady, CanvasUnavailable, GameBrowser, find_ready_game
+from muvluv_assistant.__main__ import _find_or_open_game_page, _wait_for_open_game, open_browser, parse_args, run_maze
+from muvluv_assistant.browser import (
+    DEFAULT_PROFILE, GAME_URL, CanvasNotReady, CanvasUnavailable, GameBrowser, find_ready_game,
+)
 from muvluv_assistant.maze import Kind, Observation, Scene
 from muvluv_assistant.vision import HEIGHT, WIDTH
 
@@ -144,9 +144,9 @@ class BrowserCdpTests(unittest.TestCase):
         loaded = SimpleNamespace(url=GAME_URL, frames=[owner])
         self.assertIs(find_ready_game([unloaded, loaded]).page, loaded)
 
-    def test_training_checks_for_a_new_canvas_while_waiting(self):
-        page = SimpleNamespace(url=GAME_URL, frames=[])
-        browser = SimpleNamespace(contexts=[SimpleNamespace(pages=[page])])
+    def test_browser_checks_for_a_new_game_tab_after_login(self):
+        login = SimpleNamespace(url="https://example.com/login")
+        context = SimpleNamespace(pages=[login])
         owner = SimpleNamespace(
             url="https://api-game.muvluv-girls-garden.com/Content/Atom",
             locator=lambda _: FakeCanvas(),
@@ -154,10 +154,11 @@ class BrowserCdpTests(unittest.TestCase):
 
         def wait_for_timeout(milliseconds):
             self.assertEqual(milliseconds, 400)
-            page.frames.append(owner)
+            context.pages.append(page)
 
-        page.wait_for_timeout = wait_for_timeout
-        self.assertIs(_wait_for_open_game(browser).page, page)
+        page = SimpleNamespace(url=GAME_URL, frames=[owner])
+        login.wait_for_timeout = wait_for_timeout
+        self.assertIs(_wait_for_open_game(context).page, page)
 
     def test_capture_supports_none_viewport_and_dpi_scaled_cdp_screenshot(self):
         # 1.5x device-pixel screenshot for a 1600x900 CSS viewport -> 2400x1350
@@ -228,9 +229,37 @@ class BrowserCdpTests(unittest.TestCase):
         self.assertIs(result, new_tab)
         self.assertEqual(new_tab.goto_calls, [GAME_URL])
 
-    def test_discover_cdp_url_reads_devtools_active_port(self):
-        with TemporaryDirectory() as tmp:
-            user_data = Path(tmp)
-            (user_data / "DevToolsActivePort").write_text("9222\n/devtools/browser/abc\n", encoding="utf-8")
-            with patch("muvluv_assistant.__main__.default_chrome_user_data_dirs", return_value=[user_data]):
-                self.assertEqual(discover_cdp_url(), "ws://127.0.0.1:9222/devtools/browser/abc")
+    def test_browser_commands_default_to_the_same_dedicated_chrome_profile(self):
+        for command in ("capture", "maze", "training"):
+            with self.subTest(command=command):
+                args = parse_args([command])
+                self.assertEqual(args.browser, "chrome")
+                self.assertEqual(args.profile, DEFAULT_PROFILE)
+                self.assertFalse(hasattr(args, "cdp_url"))
+
+    def test_automatic_maze_waits_for_login_in_the_dedicated_window(self):
+        args = parse_args(["maze", "--auto-enter"])
+        profiles = []
+        module = "muvluv_assistant.__main__"
+        with (
+            patch(f"{module}.sync_playwright") as playwright,
+            patch(f"{module}.open_assistant_browser") as launch,
+            patch(f"{module}._find_or_open_game_page"),
+            patch(f"{module}._wait_for_open_game") as wait,
+            patch(f"{module}.run_maze", return_value=0) as run,
+            patch(f"{module}.sys.stdin") as stdin,
+            patch("builtins.input", return_value="") as prompt,
+        ):
+            stdin.isatty.return_value = False
+            context = launch.return_value.__enter__.return_value
+            page = SimpleNamespace()
+            wait.side_effect = [CanvasNotReady("login needed"), page]
+
+            self.assertEqual(open_browser(args, profiles), 0)
+
+            launch.assert_called_once_with(playwright.return_value.__enter__.return_value.chromium, DEFAULT_PROFILE, "chrome")
+            self.assertEqual(wait.call_args_list[0].kwargs, {"timeout": 15})
+            wait.assert_called_with(context)
+            prompt.assert_called_once()
+            run.assert_called_once_with(page, profiles, 1, None, auto_enter=True, resume=False, floor=None)
+            launch.return_value.__exit__.assert_called_once()

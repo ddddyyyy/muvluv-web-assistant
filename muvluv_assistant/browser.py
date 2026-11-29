@@ -1,19 +1,27 @@
 """Capture and operate the game canvas through Playwright."""
 
 import base64
+from contextlib import contextmanager
 from dataclasses import dataclass
 import math
+import os
+from pathlib import Path
+import sys
 from urllib.parse import urlsplit
 
 import cv2
 import numpy as np
-from playwright.sync_api import CDPSession, Error as PlaywrightError, Frame as BrowserFrame, Locator, Page
+from playwright.sync_api import (
+    BrowserType, CDPSession, Error as PlaywrightError, Frame as BrowserFrame, Locator, Page,
+)
 
 from .vision import HEIGHT, WIDTH
 
 GAME_URL = "https://play.games.dmm.co.jp/game/muvluv_ggx_538269"
 CANVAS_HOST = "api-game.muvluv-girls-garden.com"
 VIEWPORT = {"width": 1600, "height": 1000}
+DEFAULT_PROFILE = Path(".local/browser-profile")
+VOICE_EXTENSION = Path(__file__).resolve().parents[1] / "extension"
 Box = tuple[float, float, float, float]
 
 
@@ -23,6 +31,58 @@ class CanvasUnavailable(RuntimeError):
 
 class CanvasNotReady(CanvasUnavailable):
     pass
+
+
+def _dedicated_profile(profile: Path) -> Path:
+    profile = profile.expanduser().resolve()
+    home = Path.home()
+    if sys.platform == "win32":
+        local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
+        everyday_profiles = (local / "Google/Chrome/User Data", local / "Chromium/User Data")
+    elif sys.platform == "darwin":
+        support = home / "Library/Application Support"
+        everyday_profiles = (support / "Google/Chrome", support / "Chromium")
+    else:
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        chrome_config = Path(os.environ.get("CHROME_CONFIG_HOME") or config)
+        everyday_profiles = (chrome_config / "google-chrome", config / "chromium")
+    if os.environ.get("CHROME_USER_DATA_DIR"):
+        everyday_profiles += (Path(os.environ["CHROME_USER_DATA_DIR"]),)
+    for everyday in everyday_profiles:
+        everyday = everyday.expanduser().resolve()
+        if profile.is_relative_to(everyday) or everyday.is_relative_to(profile):
+            raise ValueError("use a dedicated --profile outside your regular Chrome or Chromium data directory")
+    return profile
+
+
+@contextmanager
+def open_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
+    """Own a persistent browser window and load the bundled extension before opening the game."""
+    profile = _dedicated_profile(profile)
+    if not (VOICE_EXTENSION / "manifest.json").is_file():
+        raise ValueError("voice extension is missing; run git submodule update --init --recursive")
+    try:
+        context = chromium.launch_persistent_context(
+            profile, channel=browser, headless=False, viewport=VIEWPORT,
+            args=["--enable-unsafe-extension-debugging"],
+            ignore_default_args=["--disable-extensions"],
+        )
+    except PlaywrightError as exc:
+        raise ValueError(f"could not open {browser} with assistant profile {profile}: {exc}") from exc
+    try:
+        assert context.browser is not None
+        session = context.browser.new_browser_cdp_session()
+        try:
+            session.send("Extensions.loadUnpacked", {"path": str(VOICE_EXTENSION)})
+        except PlaywrightError as exc:
+            raise ValueError(
+                f"could not load the bundled voice extension in {browser}; use an up-to-date browser: {exc}"
+            ) from exc
+        finally:
+            session.detach()
+        yield context
+    finally:
+        context.close()
 
 
 @dataclass(frozen=True)
@@ -41,8 +101,8 @@ class GameBrowser:
         self._cdp: CDPSession | None = None
 
     def _screenshot_bytes(self) -> bytes:
-        # On an attached Chrome tab with browser zoom, Playwright's clipped
-        # screenshot can omit part of the viewport. Capture the whole surface.
+        # Capture the whole surface so clipping and browser zoom are handled
+        # consistently before mapping the screenshot back to CSS pixels.
         if self._cdp is None:
             try:
                 self._cdp = self.page.context.new_cdp_session(self.page)

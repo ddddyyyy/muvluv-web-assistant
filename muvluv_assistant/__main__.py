@@ -2,7 +2,6 @@
 
 import argparse
 from datetime import datetime
-import os
 from pathlib import Path
 import sys
 from time import monotonic, sleep
@@ -11,10 +10,11 @@ from uuid import uuid4
 
 import cv2
 import numpy as np
-from playwright.sync_api import Browser, Error, sync_playwright
+from playwright.sync_api import BrowserContext, Error, sync_playwright
 
 from .browser import (
-    GAME_URL, VIEWPORT, CanvasNotReady, CanvasUnavailable, GameBrowser, find_ready_game,
+    DEFAULT_PROFILE, GAME_URL, CanvasNotReady, CanvasUnavailable, GameBrowser,
+    find_ready_game, open_assistant_browser,
 )
 from .maze import Kind, MazeRun
 from .shop import DAILY_MATERIALS
@@ -51,12 +51,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     training.add_argument("--types", nargs="+", choices=TRAINING_TYPES, default=TRAINING_TYPES)
     training.add_argument("--templates", type=Path, default=DEFAULT_TEMPLATES)
     training.add_argument("--failure-image", type=Path, help="save the last frame if paused")
-    training.add_argument("--cdp-url", help="connect to an existing local Chrome CDP endpoint")
-    training.set_defaults(browser="chrome")
-    for command in (capture, maze):
-        command.add_argument("--profile", type=Path, default=Path(".local/browser-profile"))
+    for command in (capture, maze, training):
+        command.add_argument("--profile", type=Path, default=DEFAULT_PROFILE, help="assistant-only browser data directory")
         command.add_argument("--browser", choices=("chrome", "chromium"), default="chrome")
-        command.add_argument("--cdp-url", help="connect to an existing local Chrome CDP endpoint")
     crop = commands.add_parser("crop", help="extract a template from a normalized frame")
     crop.add_argument("source", type=Path)
     crop.add_argument("output", type=Path)
@@ -84,11 +81,13 @@ def write_png(path: Path, image: np.ndarray) -> None:
         file.write(data.tobytes())
 
 
-def capture_frames(browser: GameBrowser, out: Path) -> None:
-    print("Log in manually. Press Enter to capture the current canvas, or type q to close.")
-    while not input("capture> ").strip().lower() == "q":
+def capture_frames(context: BrowserContext, out: Path) -> None:
+    print("In the assistant browser, log in and open the game. Press Enter to capture, or type q to close.")
+    while input("capture> ").strip().lower() != "q":
+        if not context.pages:
+            raise CanvasUnavailable("the assistant browser was closed")
         try:
-            frame = browser.capture()
+            frame = _wait_for_open_game(context, timeout=5).capture()
         except (CanvasUnavailable, Error) as exc:
             print(f"Capture unavailable: {exc}", file=sys.stderr)
             continue
@@ -289,33 +288,6 @@ def run_training(
     return 0
 
 
-def default_chrome_user_data_dirs() -> list[Path]:
-    home = Path.home()
-    dirs: list[Path] = []
-    if sys.platform == "win32":
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        if local_app_data:
-            dirs.append(Path(local_app_data) / "Google/Chrome/User Data")
-        dirs.append(home / "AppData/Local/Google/Chrome/User Data")
-    elif sys.platform == "darwin":
-        dirs.append(home / "Library/Application Support/Google/Chrome")
-    else:
-        dirs.append(home / ".config/google-chrome")
-        dirs.append(home / ".config/chromium")
-    return dirs
-
-
-def discover_cdp_url() -> str | None:
-    for directory in default_chrome_user_data_dirs():
-        port_file = directory / "DevToolsActivePort"
-        if not port_file.is_file():
-            continue
-        lines = [line.strip() for line in port_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-        if len(lines) >= 2 and lines[0].isdigit():
-            return f"ws://127.0.0.1:{lines[0]}{lines[1]}"
-    return None
-
-
 def _matches_game_url(page_url: str, game_url: str = GAME_URL) -> bool:
     current, target = urlsplit(page_url), urlsplit(game_url)
     return (current.scheme, current.netloc, current.path.rstrip("/")) == (
@@ -331,98 +303,66 @@ def _find_or_open_game_page(pages, new_page):
     return page
 
 
-def _wait_for_open_game(browser: Browser) -> GameBrowser:
-    deadline = monotonic() + 45
+def _wait_for_open_game(context: BrowserContext, *, timeout: float = 45) -> GameBrowser:
+    deadline = monotonic() + timeout
     while True:
-        pages = [tab for ctx in browser.contexts for tab in ctx.pages if _matches_game_url(tab.url)]
-        if not pages:
-            raise CanvasUnavailable("open the FANZA game in the connected Chrome")
-        if game := find_ready_game(pages):
+        open_pages = context.pages
+        if not open_pages:
+            raise CanvasUnavailable("the assistant browser was closed")
+        game_pages = [page for page in open_pages if _matches_game_url(page.url)]
+        if game := find_ready_game(game_pages):
             return game
         if monotonic() >= deadline:
-            raise CanvasUnavailable(
-                f"no visible Unity canvas in {len(pages)} matching game tab(s) after 45 seconds. "
-                "Open the game through its launcher and wait until the game screen is visible."
-            )
+            raise CanvasNotReady("no visible game canvas; log in and open the game in the assistant browser")
         # The sync Playwright API only dispatches pending frame events while
         # running its own event loop. Reading page.frames does not drive it.
-        pages[0].wait_for_timeout(400)
+        page = open_pages[0]
+        try:
+            page.wait_for_timeout(400)
+        except Error:
+            if not page.is_closed():
+                raise
 
 
 def open_browser(
     args: argparse.Namespace, vision: list[Vision] | TrainingVision | None = None,
 ) -> int:
-    training = args.command == "training"
-    automated_start = getattr(args, "auto_enter", False) or getattr(args, "resume", False)
-    cdp_url = getattr(args, "cdp_url", None) or (discover_cdp_url() if args.browser == "chrome" else None)
-    if training and not cdp_url:
-        raise ValueError("training needs an existing local Chrome debugging connection")
-    if automated_start and not cdp_url:
-        raise ValueError("automatic entry and takeover need an existing local Chrome debugging connection")
-    with sync_playwright() as playwright:
-        attached = False
-        browser = None
-        if cdp_url:
-            try:
-                browser = playwright.chromium.connect_over_cdp(cdp_url, timeout=60000)
-                attached = True
-            except Error as exc:
-                if training or automated_start or getattr(args, "cdp_url", None):
-                    raise
-                print(f"Could not attach to local Chrome ({exc}); falling back to profile.", file=sys.stderr)
-        if training:
-            assert browser is not None and isinstance(vision, TrainingVision)
-            try:
-                game = _wait_for_open_game(browser)
-            except CanvasUnavailable as exc:
-                print(f"Training paused: {exc}", file=sys.stderr)
-                return 1
-            return run_training(game, vision, tuple(dict.fromkeys(args.types)), args.failure_image)
-        game = None
-        if attached and browser is not None:
-            context = browser.contexts[0] if browser.contexts else browser.new_context()
-            pages = [tab for ctx in browser.contexts for tab in ctx.pages]
-            if getattr(args, "resume", False) and not any(_matches_game_url(tab.url) for tab in pages):
-                raise ValueError("takeover needs the game already open in Chrome")
-            if args.command == "maze" and any(_matches_game_url(tab.url) for tab in pages):
-                try:
-                    game = _wait_for_open_game(browser)
-                except CanvasUnavailable as exc:
-                    print(f"0/{args.rounds} paused: {exc}", file=sys.stderr)
-                    return 1
-                page = game.page
-            else:
-                page = _find_or_open_game_page(pages, context.new_page)
-        else:
-            context = playwright.chromium.launch_persistent_context(
-                str(args.profile.resolve()), channel="chrome" if args.browser == "chrome" else None,
-                headless=False, viewport=VIEWPORT,
+    with (
+        sync_playwright() as playwright,
+        open_assistant_browser(playwright.chromium, args.profile, args.browser) as context,
+    ):
+        _find_or_open_game_page(context.pages, context.new_page)
+        if args.command == "capture":
+            capture_frames(context, args.out)
+            return 0
+        if args.command == "maze" and (args.resume or not args.auto_enter):
+            screen = "the active maze run" if args.resume else "the maze entrance or preparation screen"
+            answer = input(
+                f"Log in if needed and open {screen} in the assistant browser. Press Enter to start or q to quit: "
             )
-            page = _find_or_open_game_page(context.pages, context.new_page)
-        try:
-            game = game or GameBrowser(page)
-            if args.command == "capture":
-                capture_frames(game, args.out)
+            if answer.strip().lower() == "q":
                 return 0
-            assert isinstance(vision, list)
-            if not automated_start:
-                start = input("Open the maze entrance or preparation screen, then press Enter. Type q to cancel: ")
-                if start.strip().lower() == "q":
-                    return 0
+            game = _wait_for_open_game(context)
+        else:
             try:
-                result = run_maze(
-                    game, vision, args.rounds, args.failure_image,
-                    auto_enter=args.auto_enter, resume=args.resume, floor=args.floor,
-                )
-            except KeyboardInterrupt:
-                print("\nMaze run cancelled.")
-                result = 130
-            if not attached:
-                input("Inspect the current game screen, then press Enter to close the assistant browser. ")
-            return result
-        finally:
-            if not attached:
-                context.close()
+                game = _wait_for_open_game(context, timeout=15)
+            except CanvasNotReady as exc:
+                print(exc, file=sys.stderr)
+                if input("Press Enter when the game is visible, or q to quit: ").strip().lower() == "q":
+                    return 0
+                game = _wait_for_open_game(context)
+        if args.command == "training":
+            assert isinstance(vision, TrainingVision)
+            result = run_training(game, vision, tuple(dict.fromkeys(args.types)), args.failure_image)
+        else:
+            assert isinstance(vision, list)
+            result = run_maze(
+                game, vision, args.rounds, args.failure_image,
+                auto_enter=args.auto_enter, resume=args.resume, floor=args.floor,
+            )
+        if context.pages and sys.stdin.isatty():
+            input("Inspect the game screen, then press Enter to close the assistant browser. ")
+        return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -469,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
         return open_browser(args, profiles)
     except KeyboardInterrupt:
         return 130
-    except (OSError, ValueError, KeyError, TypeError, EOFError, Error) as exc:
+    except (OSError, ValueError, KeyError, TypeError, EOFError, CanvasUnavailable, Error) as exc:
         print(exc, file=sys.stderr)
         return 1
 

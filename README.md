@@ -4,13 +4,13 @@
 
 浏览器扩展支持剧情语音续播，以及一键静音或恢复当前游戏标签页的声音。Python 助手支持迷宫周回和模拟训练。
 
-[架构与功能设计](docs/design.md) · [迷宫周回与模板采集](docs/maze.md) · [剧情语音扩展](https://github.com/ddddyyyy/muvluv-story-voice-extension)
+[架构与功能设计](docs/design.md) · [迷宫周回与模板采集](docs/maze.md) · [模拟训练](docs/training.md) · [剧情语音扩展](https://github.com/ddddyyyy/muvluv-story-voice-extension)
 
-扩展源码位于 `extension` 子模块。克隆本项目后，在项目根目录运行 `git submodule update --init --recursive`，然后在 Chrome 中加载 `extension` 目录。扩展测试可在项目根目录运行 `node --test extension/tests/extension.test.cjs`。
+克隆后在项目根目录运行 `git submodule update --init --recursive`。迷宫、模拟训练和截图命令会启动独立 Chrome，并在打开游戏前自动加载 `extension` 子模块里的剧情语音扩展。独立窗口默认使用 `.local/browser-profile/`，首次在该窗口登录，以后复用该目录保存的登录状态和扩展设置。用 `--profile` 指定其他专用目录。扩展测试可运行 `node --test extension/tests/extension.test.cjs`。
 
 ## 模拟训练
 
-在已登录的本机 Chrome 中打开游戏，可以停在主页、「クエスト」或「バトルシミュレート」列表。在模拟训练关卡页或准备页重启时，脚本会先返回列表，再按指定顺序选择项目。命令在仓库根目录执行。
+在仓库根目录运行命令。脚本在独立窗口识别游戏画面后启动，首次登录或登录过期时按终端提示操作。可从主页、「クエスト」或「バトルシミュレート」列表开始。从训练关卡页或准备页重启时，脚本先回列表，再按指定顺序选择项目。
 
 ```powershell
 .\.venv\Scripts\python.exe -m muvluv_assistant training
@@ -19,4 +19,4 @@
 
 默认按 `all → aggressive → smart → shy → cute` 执行。显式传入 `--types` 时按参数顺序执行，`--types all` 只打「全属性」。使用当前阵容，有可用的 `SKIP` 就点击。胜利后点「次へ」，留在当前项目继续挑战下一关。当前项目锁定或今日次数用尽时返回列表，败北时经「ホームへ」和「クエスト」返回列表，再选择下一项。
 
-命令复用本机 Chrome 的现有游戏标签页和调试连接。如果未自动找到端点，可传 `--cdp-url`。识别模板默认读取 `.local/training-templates/manifest.toml`，可用 `--templates` 指定路径。识别超时会暂停，可用 `--failure-image artifacts/training-paused.png` 保存现场。
+识别模板默认读取 `.local/training-templates/manifest.toml`，可用 `--templates` 指定路径。识别超时会暂停，可用 `--failure-image artifacts/training-paused.png` 保存现场。

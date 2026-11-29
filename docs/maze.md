@@ -12,11 +12,11 @@ python -m muvluv_assistant capture
 python -m muvluv_assistant maze --rounds 2
 ```
 
-默认优先连接本机 Chrome 的调试端点。手动模式在连接不可用时可以使用独立的 `.local/browser-profile/`，首次需要手动登录。也可以安装 Playwright Chromium 后传入 `--browser chromium`。准备好后在命令行按 Enter 开始，`Ctrl+C` 停止。独立浏览器在运行结束后保留到玩家按 Enter 关闭。
+截图和所有迷宫模式都会打开独立 Chrome，使用 `.local/browser-profile/`，并自动加载剧情语音扩展。首次需在独立窗口登录，之后使用同一目录复用会话。可用 `--profile` 指定其他专用目录，或安装 Playwright Chromium 后传入 `--browser chromium`。切换浏览器时建议使用各自的专用目录。运行时按 `Ctrl+C` 取消。正常完成或脚本暂停后，交互终端会保留窗口供检查，按 Enter 关闭。
 
 `maze` 默认使用 `.local/maze-templates/manifest.toml`。通用配置用页面标题和可操作按钮确认入口、准备及结算，无需识别区域号。如果只有旧的分区配置，脚本会从 `area-*.toml` 中发现可用配置。`--templates` 可覆盖默认发现。需要诊断时可指定 `--failure-image artifacts/maze-paused.png`，截图文件不会覆盖已有文件。
 
-使用现有 Chrome 游戏标签页时，可以从游戏主页或带全局导航的页面启动，也可以接管已打开的迷宫。
+自动进入可以从游戏主页或带全局导航的页面启动。接管在独立窗口里打开游戏已有的探索后继续。
 
 ```text
 python -m muvluv_assistant maze --rounds 2 --auto-enter
@@ -24,8 +24,8 @@ python -m muvluv_assistant maze --rounds 2 --resume
 ```
 
 - `--auto-enter` 优先点底部「クエスト」，再点「メイズ探索」。出现区域类型弹窗时，选择「通常エリア」。其他页面只显示右上角主页键时，先回主页。使用游戏当前选择的区域和阵容出战。
-- `--resume` 从已经打开的迷宫路线、战斗或事件继续。进行中的这一轮计入 `--rounds`。把挂起的探索在游戏里打开后再运行命令。
-- 两种模式都需要现有本机 Chrome 的调试连接。普通手动启动可在迷宫入口或出战准备页按 Enter，脚本发现入口时会先点「探索準備」。启动时游戏画布尚未加载会短暂重试。
+- `--resume` 从已经打开的迷宫路线、战斗或事件继续。先运行命令，在独立窗口打开挂起的探索，再回终端按 Enter。进行中的这一轮计入 `--rounds`。
+- 手动模式在迷宫入口或出战准备页按 Enter。脚本识别到入口时会先点「探索準備」。自动进入会等待游戏画布，仍未加载时提示玩家登录或打开游戏。
 
 ## 从网页版采集模板
 

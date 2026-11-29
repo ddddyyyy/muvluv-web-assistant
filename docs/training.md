@@ -4,7 +4,7 @@
 
 ## 运行
 
-在已登录的本机 Chrome 中打开游戏，确认可连接 Chrome 调试端点。在仓库根目录运行：
+在仓库根目录运行以下命令。脚本启动独立 Chrome，使用 `.local/browser-profile/` 并自动加载剧情语音扩展。首次在独立窗口登录，之后复用保存的会话。
 
 ```powershell
 .\.venv\Scripts\python.exe -m muvluv_assistant training
@@ -13,8 +13,9 @@
 
 - 默认顺序为 `all → aggressive → smart → shy → cute`，对应全属性、アグレッシブ、スマート、シャイ和キュート。
 - `--types` 按传入顺序取各类型的首次出现。`--types all` 只运行全属性。
-- 默认使用 `.local/training-templates/manifest.toml`。用 `--templates` 指定其他清单，或用 `--cdp-url` 显式指定调试端点。
+- 默认使用 `.local/training-templates/manifest.toml`。用 `--templates` 指定其他清单，用 `--profile` 指定其他专用浏览器数据目录。
 - 可在主页、「クエスト」或模拟训练列表启动。从训练关卡页或准备页启动时，先回列表再选择项目。
+- 启动时短暂等待游戏画布。若需要登录或手动打开游戏，按终端提示在独立窗口完成操作，再回终端按 Enter。
 - `Ctrl+C` 结束执行。指定 `--failure-image artifacts/training-paused.png` 可在识别超时等暂停时保存已有的最后一帧。
 
 ## 执行设计
