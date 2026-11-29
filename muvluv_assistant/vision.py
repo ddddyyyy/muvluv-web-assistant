@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from .maze import Kind, Observation, Scene
-from .shop import ShopPage, ShopProfile, Slot, Tab
+from .shop import DAILY_MATERIALS, ShopPage, ShopProfile, Slot, Tab
 
 WIDTH, HEIGHT = 1280, 720
 
@@ -126,9 +126,14 @@ class Vision:
         markers = {spec["zero"], spec["done"]}
         for page in spec["pages"]:
             tabs = tuple(Tab(**tab) for tab in page["tabs"])
-            slots = tuple(Slot(tuple(slot["enabled"]), tuple(slot["disabled"])) for slot in page["slots"])
+            slots = tuple(
+                Slot(tuple(slot["enabled"]), tuple(slot["disabled"]), slot.get("material"))
+                for slot in page["slots"]
+            )
             if not tabs or not slots or any(not slot.enabled or not slot.disabled for slot in slots):
                 raise ValueError(f"{page['name']}: expected tabs and enabled/disabled button markers")
+            if any(slot.material is not None and slot.material not in DAILY_MATERIALS for slot in slots):
+                raise ValueError(f"{page['name']}: unknown Daily material type")
             for tab in tabs:
                 markers.update(name for name in (tab.selected, tab.available, tab.locked) if name)
             for slot in slots:
@@ -139,7 +144,10 @@ class Vision:
             pages.append(ShopPage(page["name"], tabs, slots, allow_unmarked_slots))
         if not pages or not markers <= templates.keys():
             raise ValueError("shop profile references missing pages or templates")
-        return ShopProfile(tuple(pages), spec["zero"], spec["done"])
+        priorities = spec.get("daily_priority", {})
+        if not isinstance(priorities, dict):
+            raise ValueError("shop.daily_priority must be a table")
+        return ShopProfile(tuple(pages), spec["zero"], spec["done"]).with_daily_priorities(priorities)
 
     @staticmethod
     def _validate(scene: Scene, names: set[str], templates: dict[str, Template]) -> None:

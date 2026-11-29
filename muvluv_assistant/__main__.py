@@ -17,6 +17,7 @@ from .browser import (
     GAME_URL, VIEWPORT, CanvasNotReady, CanvasUnavailable, GameBrowser, find_ready_game,
 )
 from .maze import Kind, MazeRun
+from .shop import DAILY_MATERIALS
 from .training import DEFAULT_TEMPLATES, TRAINING_TYPES, TrainingRun, TrainingVision
 from .vision import HEIGHT, WIDTH, Vision
 
@@ -44,6 +45,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     start_mode.add_argument("--auto-enter", action="store_true", help="open the maze through the in-game menus")
     start_mode.add_argument("--resume", action="store_true", help="continue the active maze attempt without restarting it")
     maze.add_argument("--floor", help="expected starting area for automatic entry or takeover")
+    maze.add_argument("--daily-i-priority", nargs="+", choices=DAILY_MATERIALS, help="Report I purchase order")
+    maze.add_argument("--daily-ii-priority", nargs="+", choices=DAILY_MATERIALS, help="Report II purchase order")
     training = commands.add_parser("training", help="advance each selected Battle Simulate category until defeated or unavailable")
     training.add_argument("--types", nargs="+", choices=TRAINING_TYPES, default=TRAINING_TYPES)
     training.add_argument("--templates", type=Path, default=DEFAULT_TEMPLATES)
@@ -452,6 +455,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.floor and not (args.auto_enter or args.resume):
             raise ValueError("--floor is used with --auto-enter or --resume")
         profiles = load_maze_profiles(args.templates)
+        priorities = {
+            key: order for key, order in (("skill_i", args.daily_i_priority), ("skill_ii", args.daily_ii_priority))
+            if order is not None
+        }
+        if priorities:
+            for profile in profiles:
+                if profile.shop_profile is None:
+                    raise ValueError("Daily priorities need a settlement shop in the selected templates")
+                profile.shop_profile = profile.shop_profile.with_daily_priorities(priorities)
         if args.resume and len(start_profiles(profiles, args.floor)) != 1:
             raise ValueError("mid-run takeover needs --floor when several areas are installed")
         return open_browser(args, profiles)

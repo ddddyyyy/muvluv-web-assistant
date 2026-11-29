@@ -73,6 +73,22 @@ timeout = 120
 
 ## 结算商店
 
+Daily 的技能报告 I 和 II 可以分别设置购买优先级。指定多个类型时从左到右购买，按钮确认不可用后才换下一个。未列出的类型按页面原顺序购买。两个 Tab 之间仍按 II → I 扫描。
+
+```powershell
+.\.venv\Scripts\python.exe -m muvluv_assistant maze --rounds 2 --auto-enter --daily-i-priority smart shy --daily-ii-priority aggressive cute
+```
+
+也可以把常用顺序写进本地的 `.local/maze-templates/manifest.toml`。命令行参数只覆盖指定的那一档。
+
+```toml
+[shop.daily_priority]
+skill_i = ["smart", "shy"]
+skill_ii = ["aggressive", "cute"]
+```
+
+类型与游戏里的名称依次对应 `aggressive`（アグレッシブ）、`smart`（スマート）、`shy`（シャイ）、`cute`（キュート）、`comical`（コミカル）、`clever`（クレバー）。自定义模板用插槽的 `material` 字段标明对应类型。
+
 采购顺序由模板的 `[[shop.pages]]` 决定。第 41 区域的本地配置依次检查 Daily 的各个 Tab、采掘、类型装备和神器。识别到可点的购买、强化或投入按钮时，每次点一次，然后重拍。Daily 继续按禁用按钮和页签锁定状态判断。采掘、类型装备和神器页面可设 `allow_unmarked_slots = true`。当前页签已确认、没有按钮标记冲突且持续 3 秒找不到可点按钮时，扫描继续到下一页。退出前仍要确认右上角余额为零。若所有已配置页都无法继续购买且仍有余额，则留在商店等待人工处理。
 
 用第 41 区域的实战截图回放，已验证 Daily 技能报告 II 的购买和额度用尽、切回技能报告 I、余额为零后点「完了」。磁盘和单位 Tab 的样本为锁定态，采掘与其他分类的活跃按钮仍需实测。识别不到当前 Tab 或按钮状态时会暂停。实验配置在 `.local/maze-templates/area-041.toml`。

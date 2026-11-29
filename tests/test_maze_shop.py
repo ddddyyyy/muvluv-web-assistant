@@ -103,6 +103,45 @@ class ShopTests(unittest.TestCase):
         self.now += 8
         self.assertEqual(self.observe("reports-i-on", "reports-i-pink").kind, "stop")
 
+    def test_daily_report_priorities_are_independent_and_wait_for_confirmed_disabled_state(self):
+        slots = (Slot(("red",), ("red-off",), "aggressive"), Slot(("blue",), ("blue-off",), "smart"))
+        report_i = ShopPage("skill_i", (Tab("i-on"),), slots)
+        report_ii = ShopPage("skill_ii", (Tab("ii-on"),), slots)
+        profile = ShopProfile((report_ii, report_i), "zero", "done").with_daily_priorities({
+            "skill_i": ["smart"], "skill_ii": ["aggressive"],
+        })
+        for index, (active, prioritized, point) in enumerate((
+            ("ii-on", "red", (10, 20)), ("i-on", "blue", (30, 20)),
+        )):
+            sweep = ShopSweep(profile)
+            sweep.index = index
+            frame = {"zero": None, active: (0, 0), "red": (10, 20), "blue": (30, 20),
+                     "red-off": None, "blue-off": None}
+            available = frame[prioritized]
+            frame[prioritized] = None
+            self.assertEqual(sweep.observe(frame, 0).kind, "wait")
+            frame[prioritized] = available
+            self.assertEqual(sweep.observe(frame, 1).kind, "wait")
+            self.assertEqual(sweep.observe(frame, 2).point, point)
+            frame[prioritized], frame[f"{prioritized}-off"] = None, point
+            sweep.observe(frame, 3)
+            fallback = (30, 20) if prioritized == "red" else (10, 20)
+            self.assertEqual(sweep.observe(frame, 4).point, fallback)
+
+    def test_tab_confirmation_tolerates_jitter_but_requires_consecutive_matching_frames(self):
+        self.sweep.index = 3
+        found = matches("mining-off")
+        self.assertEqual(self.sweep.observe(found, 1).kind, "wait")
+        missing = self.sweep.observe(matches(), 2)
+        self.assertEqual(missing.name, "unrecognized tab button for mining")
+        found["mining-off"] = (11, 20)
+        self.assertEqual(self.sweep.observe(found, 3).kind, "wait")
+        found["mining-off"] = (16, 20)
+        self.assertEqual(self.sweep.observe(found, 4).kind, "wait")
+        found["mining-off"] = (15, 21)
+        action = self.sweep.observe(found, 5)
+        self.assertEqual((action.kind, action.point), ("tab", (15, 21)))
+
     def test_maze_finishes_last_shop_then_stops_at_original_entry(self):
         run = MazeRun(1, finish_shop=True, shop_profile=PROFILE)
         ready = Scene("ready", Kind.READY, ("r",), "go", ("win",), "41")

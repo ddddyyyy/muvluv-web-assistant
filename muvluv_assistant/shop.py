@@ -1,11 +1,15 @@
 """Sweep verified settlement shop pages in priority order."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from math import dist
 
 
 Point = tuple[float, float]
 Matches = dict[str, Point | None]
 UNMARKED_SLOT_GRACE = 3.0
+TAB_CONFIRM_RADIUS = 3.0
+DAILY_MATERIALS = ("aggressive", "smart", "shy", "cute", "comical", "clever")
+DAILY_REPORT_PAGES = ("skill_i", "skill_ii")
 
 
 @dataclass(frozen=True)
@@ -19,6 +23,7 @@ class Tab:
 class Slot:
     enabled: tuple[str, ...]
     disabled: tuple[str, ...]
+    material: str | None = None
 
 
 @dataclass(frozen=True)
@@ -27,6 +32,7 @@ class ShopPage:
     tabs: tuple[Tab, ...]
     slots: tuple[Slot, ...]
     allow_unmarked_slots: bool = False
+    priority: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -41,6 +47,27 @@ class ShopProfile:
     pages: tuple[ShopPage, ...]
     zero: str
     done: str
+
+    def with_daily_priorities(self, priorities: dict[str, list[str]]) -> "ShopProfile":
+        pages = list(self.pages)
+        for name, materials in priorities.items():
+            if name not in DAILY_REPORT_PAGES:
+                raise ValueError(f"unknown Daily priority page: {name}")
+            if not isinstance(materials, list) or any(
+                not isinstance(material, str) or material not in DAILY_MATERIALS for material in materials
+            ):
+                raise ValueError(f"{name}: expected a list of Daily material types")
+            if len(set(materials)) != len(materials):
+                raise ValueError(f"{name}: Daily priority types must be unique")
+            matches = [i for i, page in enumerate(pages) if page.name == name]
+            if len(matches) != 1:
+                raise ValueError(f"{name}: expected one Daily report page in the shop configuration")
+            index = matches[0]
+            slot_materials = [slot.material for slot in pages[index].slots]
+            if any(slot_materials.count(material) != 1 for material in materials):
+                raise ValueError(f"{name}: priority types must each match one configured shop slot")
+            pages[index] = replace(pages[index], priority=tuple(materials))
+        return replace(self, pages=tuple(pages))
 
 
 class ShopSweep:
@@ -72,6 +99,9 @@ class ShopSweep:
                 if tab.locked and matches[tab.locked] is not None:
                     break
                 point = matches[tab.available] if tab.available else None
+                if point is None:
+                    self.last_action = None
+                    return ShopAction("wait", f"unrecognized tab button for {page.name}")
                 action = self._confirm(ShopAction("tab", f"open {page.name}", point), now)
                 if action.kind == "tab":
                     self.selected_by = tab
@@ -92,12 +122,16 @@ class ShopSweep:
     def _purchase(self, page: ShopPage, matches: Matches, now: float) -> ShopAction | None:
         unmarked = []
         ambiguous = []
-        for index, slot in enumerate(page.slots, 1):
+        ranks = {material: index for index, material in enumerate(page.priority)}
+        slots = sorted(enumerate(page.slots, 1), key=lambda item: ranks.get(item[1].material, len(ranks)))
+        for index, slot in slots:
             enabled = [matches[name] for name in slot.enabled if matches[name] is not None]
             disabled = any(matches[name] is not None for name in slot.disabled)
             if len(enabled) == 1 and not disabled:
                 self.unmarked_since = None
                 return ShopAction("buy", f"buy or upgrade in {page.name}", enabled[0])
+            if slot.material in ranks and (enabled or not disabled):
+                return ShopAction("wait", f"unconfirmed priority button in {page.name}: {slot.material}")
             if enabled:
                 ambiguous.append(index)
             elif not disabled:
@@ -119,6 +153,13 @@ class ShopSweep:
             self.last_action = None
             return action
         stable = self.last_action == action
+        previous = self.last_action
+        if action.kind == "tab" and previous and previous.kind == "tab" and previous.name == action.name:
+            # Screenshot normalization can move the same button center by a pixel.
+            stable = (
+                previous.point is not None and action.point is not None
+                and dist(previous.point, action.point) <= TAB_CONFIRM_RADIUS
+            )
         self.last_action = action
         if action.kind != "next" and action.point is None:
             return ShopAction("wait", action.name)
