@@ -2,9 +2,11 @@
 
 import argparse
 from datetime import datetime
+import os
 from pathlib import Path
 import sys
 from time import monotonic, sleep
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import cv2
@@ -35,6 +37,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     for command in (capture, maze):
         command.add_argument("--profile", type=Path, default=Path(".local/browser-profile"))
         command.add_argument("--browser", choices=("chrome", "chromium"), default="chrome")
+        command.add_argument("--cdp-url", help="connect to an existing local Chrome CDP endpoint")
     crop = commands.add_parser("crop", help="extract a template from a normalized frame")
     crop.add_argument("source", type=Path)
     crop.add_argument("output", type=Path)
@@ -105,17 +108,72 @@ def run_maze(
     return 1
 
 
+def default_chrome_user_data_dirs() -> list[Path]:
+    home = Path.home()
+    dirs: list[Path] = []
+    if sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            dirs.append(Path(local_app_data) / "Google/Chrome/User Data")
+        dirs.append(home / "AppData/Local/Google/Chrome/User Data")
+    elif sys.platform == "darwin":
+        dirs.append(home / "Library/Application Support/Google/Chrome")
+    else:
+        dirs.append(home / ".config/google-chrome")
+        dirs.append(home / ".config/chromium")
+    return dirs
+
+
+def discover_cdp_url() -> str | None:
+    for directory in default_chrome_user_data_dirs():
+        port_file = directory / "DevToolsActivePort"
+        if not port_file.is_file():
+            continue
+        lines = [line.strip() for line in port_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if len(lines) >= 2 and lines[0].isdigit():
+            return f"ws://127.0.0.1:{lines[0]}{lines[1]}"
+    return None
+
+
+def _matches_game_url(page_url: str, game_url: str = GAME_URL) -> bool:
+    current, target = urlsplit(page_url), urlsplit(game_url)
+    return (current.scheme, current.netloc, current.path.rstrip("/")) == (
+        target.scheme, target.netloc, target.path.rstrip("/")
+    )
+
+
+def _find_or_open_game_page(pages, new_page):
+    page = next((tab for tab in pages if _matches_game_url(tab.url)), None)
+    if page is None:
+        page = pages[0] if pages and pages[0].url == "about:blank" else new_page()
+        page.goto(GAME_URL, wait_until="domcontentloaded")
+    return page
+
+
 def open_browser(args: argparse.Namespace, vision: Vision | None = None) -> int:
+    cdp_url = getattr(args, "cdp_url", None) or (discover_cdp_url() if args.browser == "chrome" else None)
     with sync_playwright() as playwright:
-        context = playwright.chromium.launch_persistent_context(
-            str(args.profile.resolve()), channel="chrome" if args.browser == "chrome" else None,
-            headless=False, viewport=VIEWPORT,
-        )
+        attached = False
+        browser = None
+        if cdp_url:
+            try:
+                browser = playwright.chromium.connect_over_cdp(cdp_url, timeout=60000)
+                attached = True
+            except Error as exc:
+                if getattr(args, "cdp_url", None):
+                    raise
+                print(f"Could not attach to local Chrome ({exc}); falling back to profile.", file=sys.stderr)
+        if attached and browser is not None:
+            context = browser.contexts[0] if browser.contexts else browser.new_context()
+            pages = [tab for ctx in browser.contexts for tab in ctx.pages]
+            page = _find_or_open_game_page(pages, context.new_page)
+        else:
+            context = playwright.chromium.launch_persistent_context(
+                str(args.profile.resolve()), channel="chrome" if args.browser == "chrome" else None,
+                headless=False, viewport=VIEWPORT,
+            )
+            page = _find_or_open_game_page(context.pages, context.new_page)
         try:
-            page = next((tab for tab in context.pages if tab.url == GAME_URL), None)
-            if page is None:
-                page = context.pages[0] if context.pages and context.pages[0].url == "about:blank" else context.new_page()
-                page.goto(GAME_URL, wait_until="domcontentloaded")
             game = GameBrowser(page)
             if args.command == "capture":
                 capture_frames(game, args.out)
@@ -129,10 +187,12 @@ def open_browser(args: argparse.Namespace, vision: Vision | None = None) -> int:
             except KeyboardInterrupt:
                 print("\nMaze run cancelled.")
                 result = 130
-            input("Inspect the current game screen, then press Enter to close the assistant browser. ")
+            if not attached:
+                input("Inspect the current game screen, then press Enter to close the assistant browser. ")
             return result
         finally:
-            context.close()
+            if not attached:
+                context.close()
 
 
 def main(argv: list[str] | None = None) -> int:

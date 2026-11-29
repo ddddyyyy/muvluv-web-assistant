@@ -1,12 +1,13 @@
 """Capture and operate the game canvas through Playwright."""
 
+import base64
 from dataclasses import dataclass
 import math
 from urllib.parse import urlsplit
 
 import cv2
 import numpy as np
-from playwright.sync_api import Frame as BrowserFrame, Locator, Page
+from playwright.sync_api import CDPSession, Error as PlaywrightError, Frame as BrowserFrame, Locator, Page
 
 from .vision import HEIGHT, WIDTH
 
@@ -33,6 +34,35 @@ class GameBrowser:
         self.page = page
         self.game_url = game_url
         self.canvas_host = canvas_host
+        self._cdp: CDPSession | None = None
+
+    def _screenshot_bytes(self) -> bytes:
+        if self._cdp is None:
+            try:
+                self._cdp = self.page.context.new_cdp_session(self.page)
+            except PlaywrightError:
+                self._cdp = None
+        if self._cdp is not None:
+            try:
+                result = self._cdp.send("Page.captureScreenshot", {"format": "png", "fromSurface": True})
+                return base64.b64decode(result["data"])
+            except PlaywrightError:
+                self._cdp = None
+        return self.page.screenshot(timeout=15000)
+
+    @staticmethod
+    def _scroll_into_view(owner: BrowserFrame) -> None:
+        frame: BrowserFrame | None = owner
+        while frame is not None:
+            parent = frame.parent_frame
+            if parent is None:
+                break
+            element = frame.frame_element()
+            try:
+                element.scroll_into_view_if_needed()
+            finally:
+                element.dispose()
+            frame = parent
 
     def _canvas(self) -> tuple[Locator, BrowserFrame]:
         current, target = urlsplit(self.page.url), urlsplit(self.game_url)
@@ -95,24 +125,38 @@ class GameBrowser:
     def capture(self) -> Frame:
         canvas, owner = self._canvas()
         document = owner.evaluate("() => performance.timeOrigin")
-        box = self._box(canvas, owner)
+        try:
+            box = self._box(canvas, owner)
+        except CanvasUnavailable:
+            self._scroll_into_view(owner)
+            canvas, owner = self._canvas()
+            document = owner.evaluate("() => performance.timeOrigin")
+            box = self._box(canvas, owner)
         x, y, width, height = box
-        viewport = self.page.viewport_size
+        viewport = self.page.viewport_size or self.page.evaluate(
+            "() => ({width: innerWidth, height: innerHeight})"
+        )
         if viewport is None or x < 0 or y < 0 or x + width > viewport["width"] or y + height > viewport["height"]:
             raise CanvasUnavailable("game canvas is clipped; fit the whole game in the viewport")
         if abs(width / height - WIDTH / HEIGHT) > 0.04:
             raise CanvasUnavailable("game canvas is not close to 16:9")
-        raw = self.page.screenshot(scale="css", timeout=5000)
+        raw = self._screenshot_bytes()
         if box != self._box(canvas, owner) or document != owner.evaluate("() => performance.timeOrigin"):
             raise CanvasUnavailable("canvas moved or reloaded during capture")
         pixels = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if pixels is None or pixels.shape[:2] != (viewport["height"], viewport["width"]):
+        if pixels is None or pixels.shape[0] < 1 or pixels.shape[1] < 1:
+            raise CanvasUnavailable("unexpected screenshot dimensions")
+        rh, rw = pixels.shape[:2]
+        sx, sy = rw / viewport["width"], rh / viewport["height"]
+        px_left, px_top = round(x * sx), round(y * sy)
+        px_right, px_bottom = round((x + width) * sx), round((y + height) * sy)
+        if not (0 <= px_left < px_right <= rw and 0 <= px_top < px_bottom <= rh):
             raise CanvasUnavailable("unexpected screenshot dimensions")
         left, top = math.ceil(x), math.ceil(y)
         right, bottom = math.floor(x + width), math.floor(y + height)
-        if right - left < 32 or bottom - top < 18:
+        if right - left < 32 or bottom - top < 18 or px_right - px_left < 32 or px_bottom - px_top < 18:
             raise CanvasUnavailable("game canvas is too small")
-        crop = pixels[top:bottom, left:right]
+        crop = pixels[px_top:px_bottom, px_left:px_right]
         crop_box = (left, top, right - left, bottom - top)
         image = cv2.resize(crop, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA)
         return Frame(image, canvas, crop_box, document)
