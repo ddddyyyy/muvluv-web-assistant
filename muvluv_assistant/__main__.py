@@ -81,24 +81,51 @@ def capture_frames(browser: GameBrowser, out: Path) -> None:
 
 def run_maze(
     browser: GameBrowser, vision: Vision, rounds: int, failure_image: Path | None,
+    dismiss_delay: float = 3.0, dismiss_point: tuple[float, float] = (640.0, 360.0),
 ) -> int:
+    """Run the maze for *rounds* rounds.
+
+    When no scene is recognised for *dismiss_delay* seconds, one click is sent
+    to *dismiss_point* (canvas coordinates, default centre) to try to close any
+    unexpected popup that is blocking recognition.  The attempt is logged but
+    does not consume a MazeRun retry.
+    """
     run = MazeRun(rounds, finish_shop=vision.finish_shop, shop_profile=vision.shop_profile)
     last_frame = None
+    unmatched_since: float | None = None
     try:
         while True:
             last_frame = browser.capture()
             observation = vision.observe(last_frame.image, floor=run.floor)
-            decision = run.observe(observation, monotonic())
+            now = monotonic()
+            decision = run.observe(observation, now)
             if decision.action == "click":
                 point = decision.point or observation.point
                 assert point is not None
                 print(f"{run.completed}/{rounds} floor={run.floor} click {decision.detail}", flush=True)
                 browser.click(last_frame, point)
+                unmatched_since = None
             elif decision.action in ("done", "stop"):
                 print(f"{run.completed}/{rounds} floor={run.floor}: {decision.detail}", flush=True)
                 if decision.action == "done":
                     return 0
                 break
+            else:
+                # Accumulate time spent with no recognised scene and try a
+                # dismiss click if the threshold is exceeded.
+                if observation.scene is None:
+                    if unmatched_since is None:
+                        unmatched_since = now
+                    elif now - unmatched_since >= dismiss_delay:
+                        print(
+                            f"{run.completed}/{rounds} floor={run.floor} dismiss popup at "
+                            f"({dismiss_point[0]:.0f},{dismiss_point[1]:.0f})",
+                            flush=True,
+                        )
+                        browser.click(last_frame, dismiss_point)
+                        unmatched_since = now  # reset; wait another dismiss_delay before trying again
+                else:
+                    unmatched_since = None
             sleep(0.4)
     except (CanvasUnavailable, Error) as exc:
         print(f"{run.completed}/{rounds} paused: {exc}", file=sys.stderr)

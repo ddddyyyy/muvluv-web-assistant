@@ -133,6 +133,82 @@ class MazeTests(unittest.TestCase):
         self.assertEqual(self.stable(READY).action, "click")
         self.assertEqual(self.run.completed, 1)
 
+    def test_retry_when_button_obscured_by_animation(self):
+        """When the click target is hidden by an animation, _transition should
+        reset the retry timer (no click, no retry count consumed) and resume
+        clicking once the button reappears."""
+        skip = Scene(
+            "battle-skip", Kind.STEP, ("skip",), "skip", ("win",),
+            timeout=60, retry=True, retry_delay=2.0, max_retries=2,
+        )
+        ready = Scene("ready", Kind.READY, ("floor",), "start", ("battle-skip",), floor="A")
+        win = Scene("win", Kind.VICTORY, ("done",), "continue", ("list",))
+        self.assertEqual(self.stable(ready).action, "click")
+        self.assertEqual(self.stable(skip).action, "click")
+
+        # First retry window opens. Button is hidden (scene is None).
+        self.observe(skip)
+        self.now += 2.1
+        result = self.observe(None)  # scene is None — button obscured
+        self.assertEqual(result.action, "wait")  # waits, does NOT consume a retry
+        self.assertEqual(self.run.retries, 0)
+
+        # Still hidden after another delay step — still no retry consumed.
+        self.now += 2.1
+        result = self.observe(None)
+        self.assertEqual(result.action, "wait")
+        self.assertEqual(self.run.retries, 0)
+
+        # Button reappears (scene == skip). Now the retry fires.
+        self.now += 2.1
+        result = self.observe(skip)
+        self.assertEqual(result.action, "click")
+        self.assertEqual(self.run.retries, 1)
+
+        # Second retry window opens and fires normally.
+        self.observe(skip)
+        self.now += 2.1
+        result = self.observe(skip)
+        self.assertEqual(result.action, "click")
+        self.assertEqual(self.run.retries, 2)
+
+        # max_retries exhausted; next window just waits.
+        self.observe(skip)
+        self.now += 2.1
+        result = self.observe(skip)
+        self.assertEqual(result.action, "wait")
+
+        # Eventually win arrives — round completes.
+        self.assertEqual(self.stable(win, None).action, "wait")
+        self.assertEqual(self.run.completed, 1)
+
+    def test_retry_obscured_then_success_on_first_visible(self):
+        """When the button is obscured right after the first click and then
+        becomes visible again, the retry fires exactly once then proceeds."""
+        skip = Scene(
+            "battle-skip", Kind.STEP, ("skip",), "skip", ("win",),
+            timeout=60, retry=True, retry_delay=1.5, max_retries=1,
+        )
+        ready = Scene("ready", Kind.READY, ("floor",), "start", ("battle-skip",), floor="A")
+        win = Scene("win", Kind.VICTORY, ("done",), "continue", ("list",))
+        self.assertEqual(self.stable(ready).action, "click")
+        self.assertEqual(self.stable(skip).action, "click")
+
+        self.observe(skip)
+        self.now += 1.6
+        # Button hidden — no retry, counter stays 0.
+        self.assertEqual(self.observe(None).action, "wait")
+        self.assertEqual(self.run.retries, 0)
+
+        # Button visible again — retry fires (retries becomes 1).
+        self.now += 1.6
+        self.assertEqual(self.observe(skip).action, "click")
+        self.assertEqual(self.run.retries, 1)
+
+        # max_retries=1 reached; win arrives, round completes.
+        self.assertEqual(self.stable(win, None).action, "wait")
+        self.assertEqual(self.run.completed, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

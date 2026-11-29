@@ -179,15 +179,22 @@ class MazeRun:
             self.retries = 0
             self.retry_at = None
             return None
+        # An unexpected non-wait scene means something went wrong (not a transient animation).
         if stable and scene and scene != pending and scene.kind is not Kind.WAIT:
             return Decision("stop", f"unexpected transition: {pending.name} -> {scene.name}")
         max_retries = pending.max_retries if pending.max_retries is not None else 1
-        if (
-            pending.retry and self.retry_at is not None and now >= self.retry_at
-            and self.retries < max_retries and stable and scene == pending and observation.point is not None
-        ):
-            self.retries += 1
-            return self._click(pending, now)
+        if pending.retry and self.retry_at is not None and now >= self.retry_at and self.retries < max_retries:
+            if scene is None:
+                # Button obscured by animation (no scene recognised). Reset the retry window
+                # without consuming a retry attempt; keep waiting for the button to reappear.
+                self.retry_at = now + (pending.retry_delay if pending.retry_delay is not None else pending.timeout)
+                return Decision("wait")
+            if scene == pending and observation.point is not None:
+                # Button visible (stable or just reappeared after animation). Fire the retry.
+                # Note: we do not require `stable` here so that the first frame after an
+                # animation gap (previous==None) can still trigger the click.
+                self.retries += 1
+                return self._click(pending, now)
         if now < self.deadline:
             return Decision("wait")
         return Decision("stop", f"no confirmation after {pending.name}")
