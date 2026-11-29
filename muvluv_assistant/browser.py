@@ -21,6 +21,10 @@ class CanvasUnavailable(RuntimeError):
     pass
 
 
+class CanvasNotReady(CanvasUnavailable):
+    pass
+
+
 @dataclass(frozen=True)
 class Frame:
     image: np.ndarray
@@ -37,6 +41,8 @@ class GameBrowser:
         self._cdp: CDPSession | None = None
 
     def _screenshot_bytes(self) -> bytes:
+        # On an attached Chrome tab with browser zoom, Playwright's clipped
+        # screenshot can omit part of the viewport. Capture the whole surface.
         if self._cdp is None:
             try:
                 self._cdp = self.page.context.new_cdp_session(self.page)
@@ -71,15 +77,29 @@ class GameBrowser:
         ):
             raise CanvasUnavailable("game page is not open")
         candidates = []
+        owner_found = False
         for frame in self.page.frames:
             url = urlsplit(frame.url)
-            if url.netloc != self.canvas_host or url.path.casefold() != "/content/atom":
+            if url.netloc != self.canvas_host or url.path.rstrip("/").casefold() != "/content/atom":
                 continue
-            canvas = frame.locator("canvas#unity-canvas")
-            if canvas.count() == 1 and canvas.is_visible():
+            owner_found = True
+            canvas = frame.locator("canvas#unity-canvas:visible")
+            try:
+                count = canvas.count()
+            except PlaywrightError:
+                if frame.is_detached():
+                    continue
+                raise
+            if count > 1:
+                raise CanvasUnavailable("several visible game canvases matched in one frame")
+            if count == 1:
                 candidates.append((canvas, frame))
-        if len(candidates) != 1:
-            raise CanvasUnavailable("expected exactly one visible game canvas")
+        if not candidates:
+            if not owner_found:
+                raise CanvasNotReady("the game iframe has not loaded")
+            raise CanvasNotReady("the game iframe has no visible Unity canvas")
+        if len(candidates) > 1:
+            raise CanvasUnavailable("several visible game canvases matched in the game tab")
         return candidates[0]
 
     @staticmethod
@@ -161,7 +181,12 @@ class GameBrowser:
         image = cv2.resize(crop, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA)
         return Frame(image, canvas, crop_box, document)
 
-    def click(self, frame: Frame, point: tuple[float, float]) -> None:
+    def clear_hover(self, frame: Frame) -> None:
+        # Move the browser's virtual pointer to the canvas margin.
+        left, top, _, height = frame.box
+        self.page.mouse.move(left + 3, top + height / 2)
+
+    def click(self, frame: Frame, point: tuple[float, float], *, hold_ms: int = 0) -> None:
         canvas, owner = self._canvas()
         if frame.document != owner.evaluate("() => performance.timeOrigin"):
             raise CanvasUnavailable("game canvas reloaded after capture")
@@ -180,4 +205,31 @@ class GameBrowser:
             frame.document != owner.evaluate("() => performance.timeOrigin")
         ):
             raise CanvasUnavailable("canvas moved or reloaded during click verification")
-        self.page.mouse.click(x, y)
+        self.page.mouse.click(x, y, delay=hold_ms)
+
+
+def find_ready_game(pages: list[Page]) -> GameBrowser | None:
+    """Select a loaded game canvas from the already matched game tabs."""
+    ready = []
+    for page in pages:
+        game = GameBrowser(page)
+        try:
+            game._canvas()
+        except CanvasNotReady:
+            continue
+        except PlaywrightError:
+            if page.is_closed():
+                continue
+            raise
+        ready.append(game)
+
+    if len(ready) <= 1:
+        return next(iter(ready), None)
+
+    focused = [game for game in ready if game.page.evaluate("() => document.hasFocus()")]
+    if len(focused) == 1:
+        return focused[0]
+    visible = [game for game in ready if game.page.evaluate("() => document.visibilityState") == "visible"]
+    if len(visible) == 1:
+        return visible[0]
+    raise CanvasUnavailable("several game tabs have loaded canvases; keep the intended game tab active or close duplicates")

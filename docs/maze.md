@@ -1,6 +1,6 @@
-# 迷宫同层周回
+# 迷宫周回
 
-助手从玩家选好的迷宫准备页启动。确认整轮胜利或战败后计数，按模板描述的结算和返回路径重开同一层。最终日志分别列出胜利和战败次数。
+助手从迷宫准备页启动。确认整轮胜利或战败后计数，完成结算后按入口当前选中的区域继续。最终日志分别列出胜利和战败次数。
 
 ## 安装与运行
 
@@ -12,9 +12,20 @@ python -m muvluv_assistant capture
 python -m muvluv_assistant maze --rounds 2
 ```
 
-默认使用已安装的 Chrome。也可以先执行 `python -m playwright install chromium`，再给 `capture` 或 `maze` 加上 `--browser chromium`。浏览器使用独立的 `.local/browser-profile/`，首次手动登录。准备好后在命令行按 Enter 开始，`Ctrl+C` 停止。运行结束后浏览器保留到玩家按 Enter 关闭。
+默认优先连接本机 Chrome 的调试端点。手动模式在连接不可用时可以使用独立的 `.local/browser-profile/`，首次需要手动登录。也可以安装 Playwright Chromium 后传入 `--browser chromium`。准备好后在命令行按 Enter 开始，`Ctrl+C` 停止。独立浏览器在运行结束后保留到玩家按 Enter 关闭。
 
-`maze` 默认读取 `.local/maze-templates/manifest.toml`，也可以传 `--templates` 指定路径。跑一轮时把 `--rounds` 设为 1。失败截图默认关闭，需要诊断时可指定 `--failure-image artifacts/maze-paused.png`。截图文件不会覆盖已有文件。
+`maze` 默认使用 `.local/maze-templates/manifest.toml`。通用配置用页面标题和可操作按钮确认入口、准备及结算，无需识别区域号。如果只有旧的分区配置，脚本会从 `area-*.toml` 中发现可用配置。`--templates` 可覆盖默认发现。需要诊断时可指定 `--failure-image artifacts/maze-paused.png`，截图文件不会覆盖已有文件。
+
+使用现有 Chrome 游戏标签页时，可以从游戏主页或带全局导航的页面启动，也可以接管已打开的迷宫。
+
+```text
+python -m muvluv_assistant maze --rounds 2 --auto-enter
+python -m muvluv_assistant maze --rounds 2 --resume
+```
+
+- `--auto-enter` 优先点底部「クエスト」，再点「メイズ探索」。出现区域类型弹窗时，选择「通常エリア」。其他页面只显示右上角主页键时，先回主页。使用游戏当前选择的区域和阵容出战。
+- `--resume` 从已经打开的迷宫路线、战斗或事件继续。进行中的这一轮计入 `--rounds`。把挂起的探索在游戏里打开后再运行命令。
+- 两种模式都需要现有本机 Chrome 的调试连接。普通手动启动可在迷宫入口或出战准备页按 Enter，脚本发现入口时会先点「探索準備」。启动时游戏画布尚未加载会短暂重试。
 
 ## 从网页版采集模板
 
@@ -44,10 +55,11 @@ next = ["route_options", "battle"]
 timeout = 120
 ```
 
-- `ready` 需要能识别的层标识。每轮出战都和首次进入的层比对。
+- `entry` 表示迷宫入口，`ready` 表示出战准备。通用配置通过页面标题和按钮识别这两种画面。
+- `navigate` 用于自动进入迷宫。分别配置主页快捷键、任务按钮和迷宫入口卡片，并用 `next` 列出下一步。同一画面既匹配导航又匹配迷宫场景时，优先处理迷宫场景。
 - `step` 是单轮内的动作。默认选路只需要同时匹配路线标题和可用的确认按钮。确认后等待下一张可操作画面。
 - `wait` 只等待，例如加载。将下一张应出现的可操作画面写进前一动作的 `next`，中间的加载画面不用列入。
-- `victory` 需要 `SEARCH RESULTS` 和整轮完成进度的共同证据。单场 `VICTORY` 属于 `step`。多轮时配置离开结算的点击和预期返回画面。清单顶层设置 `finish_shop = true` 后，最后一轮也走结算商店流程，返回原层入口时结束。
+- `results` 识别「SEARCH RESULTS」和「次へ」。探索中首次到达结算时计为通关，已经在「DEFEAT」计过的战败沿同一结算页继续。旧配置可以继续使用区域专用的 `victory`。单场 `VICTORY` 属于 `step`。
 - `defeat` 在确认 `DEFEAT` 后将本轮计为战败，继续结算或返回。最后一轮战败时，回到原层后停止。
 - `return` 用于结算后重开。如果返回选层列表，给原层入口配置独立的 `floor` 和可唯一匹配的点击模板。看到其他层时不会点击它。
 - `popup` 用于关闭已识别的提示。第 41 区域配置同时匹配「実績解除」标题和「閉じる」按钮，关闭后继续等待原层入口。

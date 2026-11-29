@@ -68,6 +68,23 @@ class MazeTests(unittest.TestCase):
             self.assertEqual(self.stable(LIST).action, expected)
         self.assertEqual(self.stable(READY).action, "done")
 
+    def test_floorless_results_do_not_count_a_defeat_twice(self):
+        self.run = MazeRun(2, finish_shop=True)
+        ready = replace(READY, floor=None)
+        entry = replace(LIST, kind=Kind.ENTRY, floor=None)
+        results = replace(WIN, kind=Kind.RESULTS)
+        defeat = replace(DEFEAT, following=(results.name,))
+        for outcome in (defeat, results):
+            self.assertEqual(self.stable(ready).action, "click")
+            self.assertEqual(self.stable(ROUTE).action, "click")
+            if outcome is defeat:
+                self.assertEqual(self.stable(defeat).action, "click")
+            self.assertEqual(self.stable(results).action, "click")
+            self.assertEqual(self.run.defeats, 1)
+            self.assertIsNone(self.run.floor)
+            self.assertEqual(self.stable(entry).action, "click" if outcome is defeat else "done")
+        self.assertEqual(self.run.completed, 2)
+
     def test_start_confirmation_timeout_never_clicks_again(self):
         self.assertEqual(self.stable(READY).action, "click")
         self.now += 31

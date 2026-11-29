@@ -8,11 +8,14 @@ from .shop import Matches, Point, ShopProfile, ShopSweep
 
 
 class Kind(Enum):
+    NAVIGATE = "navigate"
+    ENTRY = "entry"
     READY = "ready"
     STEP = "step"
     WAIT = "wait"
     POPUP = "popup"
     VICTORY = "victory"
+    RESULTS = "results"
     DEFEAT = "defeat"
     RETURN = "return"
     SHOP = "shop"
@@ -125,10 +128,10 @@ class MazeRun:
             return Decision("stop", f"floor changed: expected {self.floor}, found {scene.floor}")
         if (
             self.completed == self.rounds and self.phase is Kind.RETURN
-            and (scene.kind is Kind.READY or (scene.kind is Kind.RETURN and scene.floor is not None))
+            and (scene.kind in (Kind.ENTRY, Kind.READY) or (scene.kind is Kind.RETURN and scene.floor is not None))
         ):
             return Decision("done", "round limit reached and shop closed")
-        if scene.kind in (Kind.VICTORY, Kind.DEFEAT):
+        if scene.kind in (Kind.VICTORY, Kind.DEFEAT, Kind.RESULTS):
             if self.phase is Kind.STEP:
                 self.completed += 1
                 if scene.kind is Kind.DEFEAT:
@@ -139,11 +142,12 @@ class MazeRun:
                 self.settlement = scene
                 self.round_deadline = now + self.round_timeout
                 self.deadline = now + scene.timeout
-            elif self.phase is not Kind.RETURN or scene != self.settlement:
+            elif self.phase is not Kind.RETURN or (
+                scene != self.settlement
+                and not (scene.kind is Kind.RESULTS and self.settlement and self.settlement.kind is Kind.DEFEAT)
+            ):
                 return Decision("stop", f"unexpected {scene.kind.value} during {self.phase.value}")
         elif scene.kind is Kind.READY and self.phase in (Kind.READY, Kind.RETURN):
-            if scene.floor is None:
-                return Decision("stop", "floor could not be identified")
             if observation.point is None:
                 return Decision("wait")
             self.floor = scene.floor
@@ -152,7 +156,7 @@ class MazeRun:
             self.shop = None
             self.shop_wait = ""
             self.round_deadline = now + self.round_timeout
-        elif scene.kind is not self.phase:
+        elif scene.kind is not self.phase and not (scene.kind is Kind.ENTRY and self.phase is Kind.RETURN):
             return Decision("stop", f"unexpected {scene.name} during {self.phase.value}")
 
         if not scene.click:

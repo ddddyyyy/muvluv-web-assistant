@@ -1,14 +1,16 @@
 import base64
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import cv2
 import numpy as np
 
-from muvluv_assistant.__main__ import _find_or_open_game_page, discover_cdp_url
-from muvluv_assistant.browser import GAME_URL, GameBrowser
+from muvluv_assistant.__main__ import _find_or_open_game_page, _wait_for_open_game, discover_cdp_url, run_maze
+from muvluv_assistant.browser import GAME_URL, CanvasNotReady, CanvasUnavailable, GameBrowser, find_ready_game
+from muvluv_assistant.maze import Kind, Observation, Scene
 from muvluv_assistant.vision import HEIGHT, WIDTH
 
 
@@ -80,6 +82,83 @@ class FakePage:
 
 
 class BrowserCdpTests(unittest.TestCase):
+    def test_maze_start_waits_for_iframe_and_ignores_menu_reexposed_after_selecting_normal_area(self):
+        menu = Scene("quest-menu", Kind.NAVIGATE, ("menu",), "menu", ("normal-area",))
+        normal = Scene("normal-area", Kind.NAVIGATE, ("normal",), "normal", ("entry",))
+        entry = Scene("entry", Kind.ENTRY, ("entry",), "entry", ("ready",))
+        ready = Scene("ready", Kind.READY, ("ready",), "ready", ("end",))
+        frames = iter([None, menu, menu, normal, normal, menu, menu, entry, entry, ready, ready])
+        targets = {menu: (1, 1), normal: (2, 2), entry: (3, 3)}
+        clicks = []
+        waits = []
+
+        def capture():
+            try:
+                scene = next(frames)
+            except StopIteration as exc:
+                raise CanvasUnavailable("end of startup replay") from exc
+            if scene is None:
+                raise CanvasNotReady("iframe not loaded")
+            return SimpleNamespace(image=scene)
+
+        game = SimpleNamespace(
+            page=SimpleNamespace(wait_for_timeout=waits.append),
+            capture=capture, click=lambda frame, point: clicks.append(point),
+        )
+        vision = SimpleNamespace(
+            scenes=[ready], finish_shop=False, shop_profile=None,
+            observe=lambda scene, floor: Observation(scene, targets.get(scene)),
+        )
+        with patch("muvluv_assistant.__main__.sleep"):
+            self.assertEqual(run_maze(game, vision, 1, None, auto_enter=True), 1)
+        self.assertEqual(clicks, list(targets.values()))
+        self.assertEqual(waits, [400])
+
+    def test_canvas_discovery_distinguishes_loading_from_multiple_visible_targets(self):
+        count = 0
+        selector = "canvas#unity-canvas:visible"
+
+        def locator(actual_selector):
+            self.assertEqual(actual_selector, selector)
+            return SimpleNamespace(count=lambda: count)
+
+        owner = SimpleNamespace(
+            url="https://api-game.muvluv-girls-garden.com/Content/Atom/?adult=True",
+            locator=locator,
+        )
+        game = GameBrowser(SimpleNamespace(url=GAME_URL, frames=[owner]))
+        with self.assertRaises(CanvasNotReady):
+            game._canvas()
+        count = 1
+        self.assertIs(game._canvas()[1], owner)
+        count = 2
+        with self.assertRaisesRegex(CanvasUnavailable, "several visible"):
+            game._canvas()
+
+    def test_training_uses_loaded_tab_even_if_an_earlier_match_has_no_canvas(self):
+        unloaded = SimpleNamespace(url=GAME_URL, frames=[])
+        owner = SimpleNamespace(
+            url="https://api-game.muvluv-girls-garden.com/Content/Atom",
+            locator=lambda _: FakeCanvas(),
+        )
+        loaded = SimpleNamespace(url=GAME_URL, frames=[owner])
+        self.assertIs(find_ready_game([unloaded, loaded]).page, loaded)
+
+    def test_training_checks_for_a_new_canvas_while_waiting(self):
+        page = SimpleNamespace(url=GAME_URL, frames=[])
+        browser = SimpleNamespace(contexts=[SimpleNamespace(pages=[page])])
+        owner = SimpleNamespace(
+            url="https://api-game.muvluv-girls-garden.com/Content/Atom",
+            locator=lambda _: FakeCanvas(),
+        )
+
+        def wait_for_timeout(milliseconds):
+            self.assertEqual(milliseconds, 400)
+            page.frames.append(owner)
+
+        page.wait_for_timeout = wait_for_timeout
+        self.assertIs(_wait_for_open_game(browser).page, page)
+
     def test_capture_supports_none_viewport_and_dpi_scaled_cdp_screenshot(self):
         # 1.5x device-pixel screenshot for a 1600x900 CSS viewport -> 2400x1350
         img = np.zeros((1350, 2400, 3), dtype=np.uint8)

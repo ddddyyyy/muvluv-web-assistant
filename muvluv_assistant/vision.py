@@ -53,6 +53,30 @@ class Template:
         return x + left + w / 2, y + top + h / 2
 
 
+def load_templates(directory: Path, specs: dict) -> dict[str, Template]:
+    templates = {}
+    for name, spec in specs.items():
+        region = tuple(spec["region"])
+        x, y, w, h = region
+        threshold = float(spec.get("threshold", 0.9))
+        if any(type(v) is not int for v in region) or min(x, y) < 0 or min(w, h) < 1:
+            raise ValueError(f"{name}: invalid region")
+        if x + w > WIDTH or y + h > HEIGHT or not 0 < threshold <= 1:
+            raise ValueError(f"{name}: region or threshold out of bounds")
+        path = directory / spec["file"]
+        image = cv2.imdecode(np.frombuffer(path.read_bytes(), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+        if image is None or image.shape[0] > h or image.shape[1] > w or image.std() < 1:
+            raise ValueError(f"{name}: invalid or featureless template")
+        min_light, max_light = float(spec.get("min_light", 0)), float(spec.get("max_light", 255))
+        if not 0 <= min_light <= max_light <= 255:
+            raise ValueError(f"{name}: invalid template brightness range")
+        topmost = spec.get("topmost", False)
+        if type(topmost) is not bool:
+            raise ValueError(f"{name}: topmost must be a boolean")
+        templates[name] = Template(image, region, threshold, min_light, max_light, topmost)
+    return templates
+
+
 class Vision:
     def __init__(
         self, templates: dict[str, Template], scenes: list[Scene], finish_shop: bool = False,
@@ -67,26 +91,7 @@ class Vision:
     def load(cls, manifest: Path) -> "Vision":
         with manifest.open("rb") as file:
             data = tomllib.load(file)
-        templates = {}
-        for name, spec in data["templates"].items():
-            region = tuple(spec["region"])
-            x, y, w, h = region
-            threshold = float(spec.get("threshold", 0.9))
-            if any(type(v) is not int for v in region) or min(x, y) < 0 or min(w, h) < 1:
-                raise ValueError(f"{name}: invalid region")
-            if x + w > WIDTH or y + h > HEIGHT or not 0 < threshold <= 1:
-                raise ValueError(f"{name}: region or threshold out of bounds")
-            path = manifest.parent / spec["file"]
-            image = cv2.imdecode(np.frombuffer(path.read_bytes(), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
-            if image is None or image.shape[0] > h or image.shape[1] > w or image.std() < 1:
-                raise ValueError(f"{name}: invalid or featureless template")
-            min_light, max_light = float(spec.get("min_light", 0)), float(spec.get("max_light", 255))
-            if not 0 <= min_light <= max_light <= 255:
-                raise ValueError(f"{name}: invalid template brightness range")
-            topmost = spec.get("topmost", False)
-            if type(topmost) is not bool:
-                raise ValueError(f"{name}: topmost must be a boolean")
-            templates[name] = Template(image, region, threshold, min_light, max_light, topmost)
+        templates = load_templates(manifest.parent, data["templates"])
         scenes = []
         for spec in data["scenes"]:
             scenes.append(Scene(
@@ -104,8 +109,9 @@ class Vision:
             raise ValueError("scene IDs must be unique")
         for scene in scenes:
             cls._validate(scene, names, templates)
-        if not {Kind.READY, Kind.VICTORY, Kind.STOP} <= {scene.kind for scene in scenes}:
-            raise ValueError("templates must include ready, victory and stop scenes")
+        kinds = {scene.kind for scene in scenes}
+        if not {Kind.READY, Kind.STOP} <= kinds or not kinds & {Kind.VICTORY, Kind.RESULTS}:
+            raise ValueError("templates must include ready, stop and a round results scene")
         finish_shop = data.get("finish_shop", False)
         if type(finish_shop) is not bool:
             raise ValueError("finish_shop must be a boolean")
@@ -147,10 +153,10 @@ class Vision:
             raise ValueError(f"{scene.name}: click_offset must contain two integers")
         if not set(scene.following) <= names - {scene.name}:
             raise ValueError(f"{scene.name}: invalid next scene")
-        if scene.kind in (Kind.READY, Kind.STEP, Kind.RETURN, Kind.POPUP, Kind.DEFEAT) and not scene.click:
+        if scene.kind in (
+            Kind.NAVIGATE, Kind.ENTRY, Kind.READY, Kind.STEP, Kind.RETURN, Kind.POPUP, Kind.DEFEAT, Kind.RESULTS,
+        ) and not scene.click:
             raise ValueError(f"{scene.name}: a click is required")
-        if scene.kind is Kind.READY and not scene.floor:
-            raise ValueError(f"{scene.name}: ready scene requires a floor identity")
         if scene.floor is not None and (not isinstance(scene.floor, str) or not scene.floor.strip()):
             raise ValueError(f"{scene.name}: floor must be a nonempty string")
         if scene.kind in (Kind.WAIT, Kind.STOP) and scene.click:
@@ -159,7 +165,7 @@ class Vision:
             raise ValueError(f"{scene.name}: shop scene needs an exit transition and no fixed click")
         if not math.isfinite(scene.timeout) or scene.timeout <= 0:
             raise ValueError(f"{scene.name}: timeout must be positive")
-        if type(scene.retry) is not bool or (scene.retry and scene.kind not in (Kind.STEP, Kind.RETURN)):
+        if type(scene.retry) is not bool or (scene.retry and scene.kind not in (Kind.ENTRY, Kind.STEP, Kind.RETURN)):
             raise ValueError(f"{scene.name}: retry is only allowed on ordinary navigation")
         if scene.max_retries is not None and (type(scene.max_retries) is not int or scene.max_retries < 0):
             raise ValueError(f"{scene.name}: max_retries must be a non-negative integer")
@@ -177,6 +183,7 @@ class Vision:
             and all(matches[name] is None for name in scene.exclude)
             and not (scene.kind is Kind.RETURN and scene.floor is not None and scene.floor != floor)
         ]
+        scenes = [scene for scene in scenes if scene.kind is not Kind.NAVIGATE] or scenes
         stops = [scene for scene in scenes if scene.kind is Kind.STOP]
         if stops:
             return Observation(stops[0])

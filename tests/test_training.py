@@ -1,0 +1,115 @@
+import unittest
+
+from muvluv_assistant.__main__ import parse_args
+from muvluv_assistant.training import TRAINING_TYPES, TrainingRun, TrainingScreen
+
+
+class TrainingRunTest(unittest.TestCase):
+    def test_cli_default_and_selected_order(self):
+        self.assertEqual(parse_args(["training"]).types, TRAINING_TYPES)
+        self.assertEqual(parse_args(["training", "--types", "cute", "smart"]).types, ["cute", "smart"])
+
+    def test_start_on_simulation_prepare_returns_to_list_before_selecting(self):
+        run = TrainingRun(("smart",), 0)
+        prepare = TrainingScreen("prepare", button=(90, 90), back=(10, 10))
+        stage = TrainingScreen("stage", button=(90, 90), back=(10, 10))
+        menu = TrainingScreen("menu", cards={"smart": ((20, 20), False)})
+
+        self.assertIsNone(run.observe(prepare, 1))
+        self.assertEqual(run.observe(prepare, 2).point, prepare.back)
+        self.assertIsNone(run.observe(stage, 3))
+        self.assertEqual(run.observe(stage, 4).point, stage.back)
+        self.assertIsNone(run.observe(menu, 5))
+        self.assertEqual(run.observe(menu, 6).point, (20, 20))
+
+    def test_preparation_click_retries_only_while_still_on_stage(self):
+        run = TrainingRun(("all",), 0)
+        run.phase = "stage"
+        stage = TrainingScreen("stage", button=(90, 90))
+        prepare = TrainingScreen("prepare", button=(100, 100))
+
+        self.assertIsNone(run.observe(stage, 1))
+        first = run.observe(stage, 2)
+        self.assertEqual(first.detail, "open sortie preparation")
+        self.assertEqual(first.hold_ms, 100)
+        self.assertIsNone(run.observe(stage, 4))
+        self.assertEqual(run.observe(stage, 5).detail, "retry sortie preparation")
+        self.assertEqual(run.observe(stage, 8).point, stage.button)
+        self.assertIsNone(run.observe(stage, 11))
+
+        self.assertIsNone(run.observe(prepare, 12))
+        self.assertEqual(run.observe(prepare, 13).detail, "start battle")
+        self.assertIsNone(run.observe(prepare, 14))
+        self.assertIsNone(run.observe(prepare, 15))
+
+    def test_result_continues_with_bounded_retries_until_quota_is_exhausted(self):
+        run = TrainingRun(("all", "smart"), 0)
+        run.phase = "battle"
+        popup = TrainingScreen("level-up", button=(90, 90))
+        victory = TrainingScreen("victory", button=(80, 80))
+
+        self.assertIsNone(run.observe(popup, 1))
+        self.assertEqual(run.observe(popup, 2).point, popup.button)
+        self.assertIsNone(run.observe(popup, 3))
+        self.assertEqual(run.observe(popup, 4).point, popup.button)
+        self.assertEqual(run.observe(popup, 6).point, popup.button)
+        self.assertIsNone(run.observe(popup, 8))
+        self.assertIsNone(run.observe(victory, 9))
+        self.assertEqual(run.observe(victory, 10).point, victory.button)
+        self.assertEqual(run.victories, 1)
+        self.assertIsNone(run.observe(victory, 11))
+        self.assertEqual(run.observe(victory, 12).point, victory.button)
+        stage = TrainingScreen("stage", button=(20, 20), back=(10, 10))
+        self.assertIsNone(run.observe(stage, 13))
+        self.assertEqual(run.observe(stage, 14).point, stage.button)
+        self.assertEqual(run.current, "all")
+        self.assertEqual(run.victories, 1)
+
+        prepare = TrainingScreen("prepare", button=(21, 21))
+        self.assertIsNone(run.observe(prepare, 15))
+        self.assertEqual(run.observe(prepare, 16).detail, "start battle")
+        self.assertIsNone(run.observe(victory, 17))
+        self.assertEqual(run.observe(victory, 18).point, victory.button)
+        self.assertEqual(run.victories, 2)
+
+        exhausted_stage = TrainingScreen("stage", back=(10, 10), exhausted=True)
+        self.assertIsNone(run.observe(exhausted_stage, 19))
+        leave = run.observe(exhausted_stage, 20)
+        self.assertEqual(leave.point, exhausted_stage.back)
+        self.assertEqual(leave.detail, "daily attempts exhausted")
+        menu = TrainingScreen("menu", cards={"smart": ((30, 30), False)})
+        self.assertIsNone(run.observe(menu, 21))
+        self.assertIsNone(run.observe(menu, 22))
+        self.assertEqual(run.results, {"all": "exhausted"})
+        self.assertEqual(run.victories, 2)
+        self.assertIsNone(run.observe(menu, 23))
+        self.assertEqual(run.observe(menu, 24).point, (30, 30))
+
+    def test_lock_then_defeat_returns_to_list_and_continues(self):
+        run = TrainingRun(("cute", "smart", "shy"), 0)
+        now = 0
+        point = (10, 10)
+        menu = TrainingScreen("menu", cards={
+            "cute": (point, True), "smart": (point, False), "shy": ((20, 20), False),
+        })
+
+        def stable(screen):
+            nonlocal now
+            now += 1
+            self.assertIsNone(run.observe(screen, now))
+            now += 1
+            return run.observe(screen, now)
+
+        self.assertIsNone(stable(menu))
+        self.assertEqual(run.results, {"cute": "locked"})
+        self.assertEqual(stable(menu).detail, "open training")
+        self.assertEqual(stable(TrainingScreen("stage", point)).detail, "open sortie preparation")
+        self.assertEqual(stable(TrainingScreen("prepare", point)).detail, "start battle")
+        self.assertEqual(stable(TrainingScreen("battle", point)).detail, "skip battle")
+        self.assertIsNone(run.observe(TrainingScreen("battle", point), now + 1))
+        self.assertEqual(stable(TrainingScreen("defeat", point)).detail, "defeat")
+        self.assertEqual(stable(TrainingScreen("home", point)).detail, "open quests")
+        self.assertEqual(stable(TrainingScreen("quest", point)).detail, "open Battle Simulate")
+        self.assertIsNone(stable(menu))
+        self.assertEqual(run.results, {"cute": "locked", "smart": "defeat"})
+        self.assertEqual(stable(menu).point, (20, 20))
