@@ -1,6 +1,6 @@
 # MuvLuv 网页助手
 
-为《Muv-Luv 少女庭园》（マブラヴ ガールズガーデン）设计的跨平台 PC 助手，目标运行平台为 Windows、macOS 和 Linux。助手通过浏览器执行玩家选定的游戏任务，让桌面鼠标和前台窗口继续由玩家使用。游戏入口使用已验证的 [FANZA 网页版](https://play.games.dmm.co.jp/game/muvluv_ggx_538269)。
+为《Muv-Luv 少女庭园》（マブラヴ ガールズガーデン）设计的跨平台 PC 助手，目标运行平台为 Windows、macOS 和 Linux。助手通过浏览器执行玩家选定的游戏任务，让桌面鼠标和前台窗口继续由玩家使用。[已验证的游戏入口](https://play.games.dmm.co.jp/game/muvluv_ggx_538269)
 
 浏览器扩展支持剧情语音续播，以及一键静音或恢复当前游戏标签页的声音。Python 助手支持迷宫周回和模拟训练。
 
