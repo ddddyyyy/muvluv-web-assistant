@@ -82,6 +82,8 @@ class Vision:
                 retry=spec.get("retry", False),
                 click_offset=tuple(spec.get("click_offset", [0, 0])),
                 exclude=tuple(spec.get("exclude", [])),
+                max_retries=spec.get("max_retries"),
+                retry_delay=float(spec["retry_delay"]) if "retry_delay" in spec else None,
             ))
         names = {scene.name for scene in scenes}
         if len(names) != len(scenes):
@@ -122,13 +124,13 @@ class Vision:
             raise ValueError(f"{scene.name}: missing or unknown scene markers")
         if not set(scene.exclude) <= templates.keys() or set(scene.require) & set(scene.exclude):
             raise ValueError(f"{scene.name}: invalid excluded scene markers")
-        if scene.click and (scene.click not in templates or not scene.following):
+        if scene.click and (scene.click not in templates or (scene.kind is not Kind.POPUP and not scene.following)):
             raise ValueError(f"{scene.name}: click requires a template and next scenes")
         if len(scene.click_offset) != 2 or any(type(value) is not int for value in scene.click_offset):
             raise ValueError(f"{scene.name}: click_offset must contain two integers")
         if not set(scene.following) <= names - {scene.name}:
             raise ValueError(f"{scene.name}: invalid next scene")
-        if scene.kind in (Kind.READY, Kind.STEP, Kind.RETURN) and not scene.click:
+        if scene.kind in (Kind.READY, Kind.STEP, Kind.RETURN, Kind.POPUP) and not scene.click:
             raise ValueError(f"{scene.name}: a click is required")
         if scene.kind is Kind.READY and not scene.floor:
             raise ValueError(f"{scene.name}: ready scene requires a floor identity")
@@ -142,6 +144,10 @@ class Vision:
             raise ValueError(f"{scene.name}: timeout must be positive")
         if type(scene.retry) is not bool or (scene.retry and scene.kind not in (Kind.STEP, Kind.RETURN)):
             raise ValueError(f"{scene.name}: retry is only allowed on ordinary navigation")
+        if scene.max_retries is not None and (type(scene.max_retries) is not int or scene.max_retries < 0):
+            raise ValueError(f"{scene.name}: max_retries must be a non-negative integer")
+        if scene.retry_delay is not None and (not math.isfinite(scene.retry_delay) or scene.retry_delay <= 0):
+            raise ValueError(f"{scene.name}: retry_delay must be positive")
 
     def observe(self, frame: np.ndarray, floor: str | None = None) -> Observation:
         if frame.shape[:2] != (HEIGHT, WIDTH):
@@ -156,14 +162,18 @@ class Vision:
         ]
         stops = [scene for scene in scenes if scene.kind is Kind.STOP]
         waits = [scene for scene in scenes if scene.kind is Kind.WAIT]
+        popups = [scene for scene in scenes if scene.kind is Kind.POPUP]
         if stops:
             return Observation(stops[0])
         if waits:
             return Observation(waits[0])
-        if len(scenes) != 1:
+        if popups:
+            scene = popups[0]
+        elif len(scenes) != 1:
             detail = ", ".join(scene.name for scene in scenes) or "no scene matched"
             return Observation(None, detail=detail)
-        scene = scenes[0]
+        else:
+            scene = scenes[0]
         if scene.kind is Kind.SHOP:
             return Observation(scene, shop_matches=matches)
         point = matches.get(scene.click) if scene.click else None

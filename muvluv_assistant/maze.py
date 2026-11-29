@@ -11,6 +11,7 @@ class Kind(Enum):
     READY = "ready"
     STEP = "step"
     WAIT = "wait"
+    POPUP = "popup"
     VICTORY = "victory"
     RETURN = "return"
     SHOP = "shop"
@@ -29,6 +30,8 @@ class Scene:
     retry: bool = False
     click_offset: tuple[int, int] = (0, 0)
     exclude: tuple[str, ...] = ()
+    max_retries: int | None = None
+    retry_delay: float | None = None
 
 
 @dataclass(frozen=True)
@@ -64,7 +67,8 @@ class MazeRun:
         self.pending: Scene | None = None
         self.deadline: float | None = None
         self.round_deadline: float | None = None
-        self.retried = False
+        self.retries = 0
+        self.retry_at: float | None = None
         self.previous: Scene | None = None
         self.settlement: Scene | None = None
         self.finished: Decision | None = None
@@ -87,6 +91,16 @@ class MazeRun:
             self.round_deadline = now + self.round_timeout
         if now >= self.round_deadline:
             return Decision("stop", "round timed out")
+
+        if scene and scene.kind is Kind.POPUP:
+            if not stable or observation.point is None:
+                return Decision("wait")
+            if self.deadline is not None:
+                self.deadline = max(self.deadline, now + scene.timeout)
+            if self.retry_at is not None:
+                self.retry_at = max(self.retry_at, now + (scene.retry_delay or scene.timeout))
+            self.previous = None
+            return Decision("click", scene.name, observation.point)
 
         if self.pending:
             decision = self._transition(observation, stable, now)
@@ -162,19 +176,29 @@ class MazeRun:
         if stable and scene and scene.name in pending.following:
             self.pending = None
             self.deadline = None
-            self.retried = False
+            self.retries = 0
+            self.retry_at = None
             return None
         if stable and scene and scene != pending and scene.kind is not Kind.WAIT:
             return Decision("stop", f"unexpected transition: {pending.name} -> {scene.name}")
+        max_retries = pending.max_retries if pending.max_retries is not None else 1
+        if (
+            pending.retry and self.retry_at is not None and now >= self.retry_at
+            and self.retries < max_retries and stable and scene == pending and observation.point is not None
+        ):
+            self.retries += 1
+            return self._click(pending, now)
         if now < self.deadline:
             return Decision("wait")
-        if stable and scene == pending and pending.retry and not self.retried and observation.point is not None:
-            self.retried = True
-            return self._click(pending, now)
         return Decision("stop", f"no confirmation after {pending.name}")
 
     def _click(self, scene: Scene, now: float) -> Decision:
         self.pending = scene
         self.deadline = now + scene.timeout
+        if scene.retry:
+            delay = scene.retry_delay if scene.retry_delay is not None else scene.timeout
+            self.retry_at = now + delay
+        else:
+            self.retry_at = None
         self.previous = None
         return Decision("click", scene.name)

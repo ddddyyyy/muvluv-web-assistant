@@ -104,6 +104,35 @@ class MazeTests(unittest.TestCase):
         self.now += 31
         self.assertEqual(self.observe(None).action, "stop")
 
+    def test_retry_delay_and_max_retries(self):
+        skip = Scene(
+            "battle-skip", Kind.STEP, ("skip",), "skip", ("win",),
+            timeout=60, retry=True, retry_delay=2.0, max_retries=2,
+        )
+        ready = Scene("ready", Kind.READY, ("floor",), "start", ("battle-skip",), floor="A")
+        win = Scene("win", Kind.VICTORY, ("done",), "continue", ("list",))
+        self.assertEqual(self.stable(ready).action, "click")
+        self.assertEqual(self.stable(skip).action, "click")
+        self.observe(skip)
+        self.now += 2.1
+        self.assertEqual(self.observe(skip).action, "click")
+        self.observe(skip)
+        self.now += 2.1
+        self.assertEqual(self.observe(skip).action, "click")
+        self.observe(skip)
+        self.now += 2.1
+        self.assertEqual(self.observe(skip).action, "wait")
+        self.assertEqual(self.stable(win, None).action, "wait")
+        self.assertEqual(self.run.completed, 1)
+
+    def test_popup_dismisses_and_preserves_pending_transition(self):
+        popup = Scene("daily-popup", Kind.POPUP, ("popup",), "close")
+        self.assertEqual(self.finish_round().action, "click")
+        self.assertEqual(self.stable(LIST).action, "click")
+        self.assertEqual(self.stable(popup).action, "click")
+        self.assertEqual(self.stable(READY).action, "click")
+        self.assertEqual(self.run.completed, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
