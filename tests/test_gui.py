@@ -6,6 +6,7 @@ import subprocess
 import sys
 from threading import Thread
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 import unittest
 from unittest.mock import Mock, patch
 
@@ -276,6 +277,59 @@ class GuiTests(unittest.TestCase):
         self.app.poll()
         self.assertIn("已识别关卡开始按钮", self.app.detail.text())
         self.app.task = None
+
+    def test_stop_blocked_worker_releases_lock_and_restores_gui(self):
+        from muvluv_assistant import gui
+        original_popen = subprocess.Popen
+        def launch(command, **options):
+            command = list(command)
+            command[3] = command[3].replace(
+                "runpy.run_module",
+                "import time; from muvluv_assistant import __main__ as cli; "
+                "cli.main=lambda args: (print('blocked in browser call',flush=True),time.sleep(60),0)[-1]; "
+                "runpy.run_module")
+            return original_popen(command, **options)
+        args = ["progress", "--profile", str(Path(self.directory) / "blocked-profile")]
+        with patch.object(gui.subprocess, "Popen", side_effect=launch):
+            worker = gui.Worker(args, self.app.queue, "task")
+        self.app.task = worker
+        self.app.set_busy(True)
+        self.app.host_ready = True
+        try:
+            deadline = monotonic() + 8
+            while "blocked in browser call" not in self.app.log.toPlainText():
+                self.application.processEvents()
+                self.assertLess(monotonic(), deadline, "worker did not enter blocking call")
+                sleep(.02)
+            with self.assertRaises(ValueError):
+                with task_lock(args):
+                    pass
+            self.app.stop()
+            self.app.stop()
+            self.app.queue.put((worker, {"type": "prompt", "text": "late prompt"}))
+            self.app.queue.put((worker, {"type": "task_status", "text": "late status"}))
+            deadline = monotonic() + 8
+            while self.app.task is not None:
+                self.application.processEvents()
+                self.assertLess(monotonic(), deadline, "cancel did not stop blocked worker")
+                sleep(.02)
+            self.assertTrue(worker.forced)
+            self.assertIsNotNone(worker.worker_pid)
+            self.assertEqual(self.app.state.text(), "已停止")
+            self.assertFalse(self.app.host_ready)
+            self.assertFalse(self.app.prompt_panel.isVisible())
+            self.assertTrue(self.app.preset_panel.isEnabled())
+            self.assertEqual(self.app.primary_button.text(), "运行迷宫周回")
+            with task_lock(args):
+                pass
+        finally:
+            if worker.process.poll() is None:
+                worker.stopping = True
+                worker.force_stop()
+                worker.process.wait(timeout=5)
+            worker.process.stdin.close()
+            worker.process.stdout.close()
+            self.app.task = None
 
     def test_background_status_refresh_preserves_task_and_log(self):
         from types import SimpleNamespace

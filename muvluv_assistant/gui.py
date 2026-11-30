@@ -2,11 +2,12 @@
 
 import json
 import os
+import signal
 from pathlib import Path
 from queue import Empty, Queue
 import subprocess
 import sys
-from threading import Thread
+from threading import Thread, Timer
 
 from PySide6.QtCore import Qt, QTimer, QRect, Signal, QSize
 from PySide6.QtGui import QPixmap, QPainter, QPen, QIcon
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / ".local/gui.json"
+CANCEL_GRACE_SECONDS = 3
 TASKS = ("迷宫周回", "模拟训练", "通用推图", "诊断工具", "设置")
 PAGES = ("方案信息", *TASKS[:3], "运行", "日志", *TASKS[3:])
 GLOBAL_FIELDS = {"profile", "browser", "failure_enabled", "failure_dir"}
@@ -79,11 +81,18 @@ class Worker:
     def __init__(self, args, queue, role):
         self.role = role
         self.operation = args[0]
+        self.queue = queue
+        self.worker_pid = None
+        self.stopping = False
+        self.forced = False
         interpreter = Path(sys.executable)
         if interpreter.name.casefold() == "pythonw.exe":
             interpreter = interpreter.with_name("python.exe")
         self.process = subprocess.Popen(
-            [str(interpreter), "-u", "-m", "muvluv_assistant.gui_worker", *args],
+            [str(interpreter), "-u", "-c",
+             "import json,os,runpy; "
+             "print(json.dumps({'type':'worker_started','pid':os.getpid()}),flush=True); "
+             "runpy.run_module('muvluv_assistant.gui_worker',run_name='__main__')", *args],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             encoding="utf-8", errors="replace", bufsize=1,
             env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"},
@@ -92,6 +101,7 @@ class Worker:
         Thread(target=self.read, args=(queue,), daemon=True).start()
 
     def read(self, queue):
+        finished = False
         for line in self.process.stdout:
             try:
                 event = json.loads(line)
@@ -99,16 +109,48 @@ class Worker:
                     raise ValueError("unstructured output")
             except ValueError:
                 event = {"type": "log", "text": line.rstrip()}
+            if event.get("type") == "worker_started":
+                self.worker_pid = event["pid"]
+                continue
+            if event.get("type") == "finished":
+                finished = True
             queue.put((self, event))
-        queue.put((self, {"type": "exited", "code": self.process.wait()}))
+        code = self.process.wait()
+        if self.stopping and (not finished or self.forced):
+            if self.forced:
+                queue.put((self, {"type": "log", "text": "任务未响应取消，已结束执行进程。游戏浏览器保留。"}))
+            queue.put((self, {"type": "finished", "code": 130, "cancelled": True}))
+        queue.put((self, {"type": "exited", "code": code}))
 
     def send(self, kind, **values):
+        if kind == "cancel":
+            if self.stopping:
+                return
+            self.stopping = True
+            timer = Timer(CANCEL_GRACE_SECONDS, self.force_stop)
+            timer.daemon = True
+            timer.start()
         if self.process.poll() is None:
             try:
                 self.process.stdin.write(json.dumps({"type": kind, **values}) + "\n")
                 self.process.stdin.flush()
             except (BrokenPipeError, OSError):
                 pass
+
+    def force_stop(self):
+        if not self.stopping or self.process.poll() is not None:
+            return
+        try:
+            self.forced = True
+            # Windows venv python.exe may be a redirector with a separate Python
+            # child. Kill the PID reported by that child, never its process tree:
+            # a separately launched Chrome host must survive cancellation.
+            if self.worker_pid and self.worker_pid != self.process.pid:
+                os.kill(self.worker_pid, signal.SIGTERM)
+            else:
+                self.process.kill()
+        except OSError as exc:
+            self.queue.put((self, {"type": "log", "text": f"结束任务进程失败：{exc}"}))
 
 
 def column(parent=None, margins=0, spacing=16):
@@ -1054,8 +1096,11 @@ class AssistantApp(QMainWindow):
     def stop(self):
         self.pending = None
         if self.task:
-            self.task.send("cancel")
             self.state.setText("正在停止")
+            self.detail.setText("正在取消任务，未响应时将在 3 秒后结束执行进程")
+            self.prompt_worker = None
+            self.prompt_panel.hide()
+            self.task.send("cancel")
         else:
             self.state.setText("已取消")
             self.set_busy(False)
@@ -1110,6 +1155,8 @@ class AssistantApp(QMainWindow):
             while True:
                 worker, event = self.queue.get_nowait()
                 kind = event.get("type")
+                if getattr(worker, "stopping", False) and kind in {"prompt", "task_status", "browser_status", "browser_ready"}:
+                    continue
                 if worker.role == "monitor":
                     current = str(Path(self.get("profile")).resolve()), self.get("browser")
                     if self.monitor_profile == current:
@@ -1123,7 +1170,7 @@ class AssistantApp(QMainWindow):
                     continue
                 if kind == "log":
                     self.append_log(event["text"])
-                elif kind == "task_status" and worker is self.task:
+                elif kind == "task_status" and worker is self.task and not getattr(worker, "stopping", False):
                     self.detail.setText(event["text"])
                 elif kind == "browser_status":
                     self.update_browser_status(event["ready"])
@@ -1155,6 +1202,14 @@ class AssistantApp(QMainWindow):
                         self.task = None
                         result = getattr(worker, "result", {})
                         self.state.setText("已停止" if result.get("cancelled") else "已完成" if event["code"] == 0 else "需处理")
+                        if result.get("cancelled"):
+                            self.detail.setText("任务已停止，可以重新启动。游戏浏览器保留。")
+                        if getattr(worker, "forced", False):
+                            self.host_ready = False
+                            self.host_profile = None
+                            self.browser_state.setText("●  任务已停止 · 待检查浏览器")
+                            if self.monitor:
+                                self.monitor.send("cancel")
                         self.set_busy(False)
                         if worker.operation == "inspect" and event["code"] != 0:
                             self.host_ready = False
@@ -1205,7 +1260,7 @@ class AssistantApp(QMainWindow):
         workers = [worker for worker in (self.task, self.host, self.monitor) if worker and worker.process.poll() is None]
         if workers and self.confirm("进程仍在退出", "是否结束剩余的助手执行进程？"):
             for worker in workers:
-                worker.process.kill()
+                worker.force_stop()
         elif workers:
             self.closing = False
             self.monitor_timer.start()
