@@ -1,6 +1,7 @@
 """Command-line capture, template verification and game runs."""
 
 import argparse
+from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 import sys
@@ -13,7 +14,7 @@ import numpy as np
 from playwright.sync_api import BrowserContext, Error, sync_playwright
 
 from .browser import (
-    DEFAULT_PROFILE, GAME_URL, CanvasNotReady, CanvasUnavailable, GameBrowser,
+    DEFAULT_PROFILE, GAME_URL, CanvasLayoutChanged, CanvasNotReady, CanvasUnavailable, Frame, GameBrowser,
     find_ready_game, open_assistant_browser,
 )
 from .maze import Kind, MazeRun
@@ -125,6 +126,37 @@ def start_profiles(profiles: list[Vision], floor: str | None) -> list[tuple[Visi
     return choices
 
 
+def _capture_maze_frame(browser: GameBrowser, *, in_progress: bool = False) -> tuple[Frame, float]:
+    paused_at = None
+    while True:
+        try:
+            frame = browser.capture()
+        except (CanvasLayoutChanged, CanvasNotReady) as exc:
+            if isinstance(exc, CanvasNotReady) and paused_at is None and not in_progress:
+                raise
+            now = monotonic()
+            if paused_at is None:
+                paused_at = now
+                print(f"Maze waiting for a stable canvas: {exc}", flush=True)
+            elif now - paused_at >= 60:
+                raise CanvasLayoutChanged(f"{exc} (still unavailable after 60 seconds)") from exc
+            browser.page.wait_for_timeout(400)
+        else:
+            if paused_at is None:
+                return frame, 0.0
+            print("Maze canvas restored, checking the current scene", flush=True)
+            return frame, monotonic() - paused_at
+
+
+def _click_maze_frame(browser: GameBrowser, frame: Frame, point: tuple[float, float]) -> bool:
+    try:
+        browser.click(frame, point)
+    except (CanvasLayoutChanged, CanvasNotReady):
+        # Geometry and visibility checks run before the click is dispatched.
+        return False
+    return True
+
+
 def run_maze(
     browser: GameBrowser, vision: Vision | list[Vision], rounds: int, failure_image: Path | None,
     *, auto_enter: bool = False, resume: bool = False, floor: str | None = None,
@@ -145,7 +177,10 @@ def run_maze(
         detail = ""
         while monotonic() < startup_deadline:
             try:
-                last_frame = browser.capture()
+                last_frame, pause_duration = _capture_maze_frame(browser)
+                if pause_duration:
+                    startup_deadline += pause_duration
+                    previous = None
             except CanvasNotReady as exc:
                 previous = None
                 detail = str(exc)
@@ -189,7 +224,7 @@ def run_maze(
                 if not resume and scene.kind is Kind.READY:
                     break
                 if scene.kind is Kind.POPUP and observation.point is not None:
-                    browser.click(last_frame, observation.point)
+                    _click_maze_frame(browser, last_frame, observation.point)
                     previous = None
                 elif not resume and (
                     scene.kind is Kind.ENTRY
@@ -203,10 +238,10 @@ def run_maze(
                         ]
                         if any(obs.point != observation.point for obs in peers):
                             raise CanvasUnavailable(f"conflicting navigation targets for {scene.name}")
-                        expected = {name for obs in peers for name in obs.scene.following}
-                        browser.click(last_frame, observation.point)
-                        print(f"Navigate: {scene.name}", flush=True)
-                        pending = key
+                        if _click_maze_frame(browser, last_frame, observation.point):
+                            expected = {name for obs in peers for name in obs.scene.following}
+                            print(f"Navigate: {scene.name}", flush=True)
+                            pending = key
                         previous = None
                 elif scene.kind is not Kind.WAIT:
                     raise CanvasUnavailable(f"cannot {'resume' if resume else 'enter'} from {scene.name}")
@@ -217,18 +252,26 @@ def run_maze(
         run.floor = area
         if resume:
             run.phase = Kind.STEP
+        paused_duration = 0.0
         while True:
-            last_frame = browser.capture()
+            last_frame, pause_duration = _capture_maze_frame(browser, in_progress=True)
+            if pause_duration:
+                paused_duration += pause_duration
+                run.previous = None
             observation = selected.observe(last_frame.image, floor=run.floor)
-            now = monotonic()
-            decision = run.observe(observation, now)
-            area_label = f" floor={run.floor}" if run.floor is not None else ""
+            # A rejected click must not advance an encounter or shop purchase.
+            next_run = deepcopy(run)
+            decision = next_run.observe(observation, monotonic() - paused_duration)
+            area_label = f" floor={next_run.floor}" if next_run.floor is not None else ""
             if decision.action == "click":
                 point = decision.point or observation.point
                 assert point is not None
-                print(f"{run.completed}/{rounds}{area_label} click {decision.detail}", flush=True)
-                browser.click(last_frame, point)
-            elif decision.action in ("done", "stop"):
+                if not _click_maze_frame(browser, last_frame, point):
+                    run.previous = None
+                    continue
+                print(f"{next_run.completed}/{rounds}{area_label} click {decision.detail}", flush=True)
+            run = next_run
+            if decision.action in ("done", "stop"):
                 print(
                     f"{run.completed}/{rounds}{area_label} "
                     f"victories={run.completed - run.defeats} defeats={run.defeats}: {decision.detail}",

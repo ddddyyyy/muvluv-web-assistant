@@ -35,6 +35,10 @@ class CanvasNotReady(CanvasUnavailable):
     pass
 
 
+class CanvasLayoutChanged(CanvasUnavailable):
+    """Canvas geometry is temporarily unusable or no longer matches the capture."""
+
+
 def _dedicated_profile(profile: Path) -> Path:
     profile = profile.expanduser().resolve()
     home = Path.home()
@@ -241,7 +245,7 @@ class GameBrowser:
         while True:
             viewport = owner.evaluate("() => [innerWidth, innerHeight]")
             if x < 0 or y < 0 or x + width > viewport[0] or y + height > viewport[1]:
-                raise CanvasUnavailable("game canvas is clipped; fit the whole game in the viewport")
+                raise CanvasLayoutChanged("game canvas is clipped; fit the whole game in the viewport")
             hits = target is None or element.evaluate(
                 "(element, point) => element.ownerDocument.elementFromPoint(...point) === element",
                 [x + target[0] * width, y + target[1] * height],
@@ -269,27 +273,32 @@ class GameBrowser:
             raise CanvasUnavailable("game canvas has no usable bounds")
         return x, y, width, height
 
+    def _viewport(self) -> dict[str, int]:
+        return self.page.viewport_size or self.page.evaluate(
+            "() => ({width: innerWidth, height: innerHeight})"
+        )
+
     def capture(self) -> Frame:
         canvas, owner = self._canvas()
         document = owner.evaluate("() => performance.timeOrigin")
         try:
             box = self._box(canvas, owner)
-        except CanvasUnavailable:
+        except CanvasLayoutChanged:
             self._scroll_into_view(owner)
             canvas, owner = self._canvas()
             document = owner.evaluate("() => performance.timeOrigin")
             box = self._box(canvas, owner)
         x, y, width, height = box
-        viewport = self.page.viewport_size or self.page.evaluate(
-            "() => ({width: innerWidth, height: innerHeight})"
-        )
-        if viewport is None or x < 0 or y < 0 or x + width > viewport["width"] or y + height > viewport["height"]:
-            raise CanvasUnavailable("game canvas is clipped; fit the whole game in the viewport")
+        viewport = self._viewport()
+        if x < 0 or y < 0 or x + width > viewport["width"] or y + height > viewport["height"]:
+            raise CanvasLayoutChanged("game canvas is clipped; fit the whole game in the viewport")
         if abs(width / height - WIDTH / HEIGHT) > 0.04:
             raise CanvasUnavailable("game canvas is not close to 16:9")
         raw = self._screenshot_bytes()
-        if box != self._box(canvas, owner) or document != owner.evaluate("() => performance.timeOrigin"):
-            raise CanvasUnavailable("canvas moved or reloaded during capture")
+        if document != owner.evaluate("() => performance.timeOrigin"):
+            raise CanvasUnavailable("canvas reloaded during capture")
+        if box != self._box(canvas, owner) or viewport != self._viewport():
+            raise CanvasLayoutChanged("canvas or viewport moved during capture")
         pixels = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
         if pixels is None or pixels.shape[0] < 1 or pixels.shape[1] < 1:
             raise CanvasUnavailable("unexpected screenshot dimensions")
@@ -327,11 +336,11 @@ class GameBrowser:
         if (math.ceil(bx), math.ceil(by), math.floor(bx + bw), math.floor(by + bh)) != (
             left, top, left + width, top + height
         ):
-            raise CanvasUnavailable("canvas moved after capture")
-        if before != self._box(canvas, owner, ((x - bx) / bw, (y - by) / bh)) or (
-            frame.document != owner.evaluate("() => performance.timeOrigin")
-        ):
-            raise CanvasUnavailable("canvas moved or reloaded during click verification")
+            raise CanvasLayoutChanged("canvas moved after capture")
+        if before != self._box(canvas, owner, ((x - bx) / bw, (y - by) / bh)):
+            raise CanvasLayoutChanged("canvas moved during click verification")
+        if frame.document != owner.evaluate("() => performance.timeOrigin"):
+            raise CanvasUnavailable("canvas reloaded during click verification")
         self.page.mouse.click(x, y, delay=hold_ms)
 
 

@@ -195,14 +195,14 @@ class BrowserCdpTests(unittest.TestCase):
         gb = GameBrowser(page)
         canvas = FakeCanvas()
 
-        from muvluv_assistant.browser import CanvasUnavailable
+        from muvluv_assistant.browser import CanvasLayoutChanged
         calls = 0
 
         def fake_box(*_args):
             nonlocal calls
             calls += 1
             if calls == 1:
-                raise CanvasUnavailable("clipped")
+                raise CanvasLayoutChanged("clipped")
             return (100.0, 50.0, 1280.0, 720.0)
 
         with (

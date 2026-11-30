@@ -1,14 +1,18 @@
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
+from muvluv_assistant.__main__ import run_maze
 from muvluv_assistant.browser import (
     CANVAS_HOST, GAME_URL, VIEWPORT, CanvasUnavailable, GameBrowser, open_assistant_browser,
     _launch_assistant_browser,
 )
+from muvluv_assistant.maze import Kind, Observation, Scene
 from muvluv_assistant.vision import HEIGHT, WIDTH
 
 
@@ -59,6 +63,55 @@ class BrowserTests(unittest.TestCase):
         with self.assertRaisesRegex(CanvasUnavailable, "moved"):
             self.browser.click(frame, (640, 360))
         self.assertIsNone(frame.canvas.get_attribute("data-clicked"))
+
+    def test_maze_resumes_after_resize_invalidates_a_step_click(self):
+        ready = Scene("ready", Kind.READY, (), "start", ("step",))
+        step = Scene("step", Kind.STEP, (), "route", ("victory",))
+        victory = Scene("victory", Kind.VICTORY, ())
+        canvas = self.browser.capture().canvas
+        canvas.evaluate("""canvas => {
+            const ctx = canvas.getContext('2d');
+            canvas.dataset.steps = '0';
+            canvas.addEventListener('click', () => {
+                const steps = Number(canvas.dataset.steps) + 1;
+                canvas.dataset.steps = String(steps);
+                ctx.fillStyle = steps === 1 ? '#ff0000' : '#00ff00';
+                ctx.fillRect(0, 0, 1280, 720);
+            });
+        }""")
+
+        def observe(image, floor=None):
+            color = tuple(image[100, 100])
+            scene = {(0x67, 0x45, 0x23): ready, (0, 0, 255): step, (0, 255, 0): victory}[color]
+            return Observation(scene, (640, 360))
+
+        vision = SimpleNamespace(scenes=[ready], finish_shop=False, shop_profile=None, observe=observe)
+        click = self.browser.click
+        resized = False
+        restored = False
+
+        def resize_before_click(frame, point):
+            nonlocal resized
+            if not resized and canvas.get_attribute("data-steps") == "1":
+                resized = True
+                self.page.set_viewport_size({"width": 580, "height": 330})
+            click(frame, point)
+
+        def restore_while_waiting(_):
+            nonlocal restored
+            restored = True
+            self.assertEqual(canvas.get_attribute("data-steps"), "1")
+            self.page.set_viewport_size({"width": 1200, "height": 800})
+            self.page.locator("iframe").evaluate("element => { element.style.marginLeft = '50px'; }")
+
+        with (
+            patch.object(self.browser, "click", side_effect=resize_before_click),
+            patch.object(self.page, "wait_for_timeout", side_effect=restore_while_waiting),
+        ):
+            self.assertEqual(run_maze(self.browser, vision, 1, None), 0)
+
+        self.assertTrue(resized and restored)
+        self.assertEqual(canvas.get_attribute("data-steps"), "2")
 
     def test_overlay_blocks_click(self):
         frame = self.browser.capture()
