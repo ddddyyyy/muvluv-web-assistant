@@ -234,6 +234,8 @@ class AssistantApp(QMainWindow):
         self.queue = Queue()
         self.fields = {}
         self.orders = {}
+        self.purchase_previews = {}
+        self.purchase_feedback = {}
         self.presets = {}
         self.scheme_drafts = {}
         self.scheme_name = "默认方案"
@@ -357,6 +359,7 @@ class AssistantApp(QMainWindow):
         row.addWidget(self.scheme_tabs, 1)
         row.addWidget(button("＋ 新方案", self.new_scheme))
         row.addWidget(button("全部方案", self.choose_scheme, quiet=True))
+        row.addWidget(button("方案管理", self.manage_schemes))
         parent.addWidget(self.preset_panel)
 
     def field(self, name, text, default="", choices=None, browse=None):
@@ -432,8 +435,25 @@ class AssistantApp(QMainWindow):
             picker.listbox.setMaximumHeight(340)
             picker.restore(picker.snapshot())
             self.orders[f"daily_{report}"] = picker
-            report_layout.addWidget(label("自定义时选中要优先采购的类型，可用上移、下移调整顺序。其他类型随后按页面顺序检查。", "muted"))
+            feedback = label("", "muted")
+            self.purchase_feedback[report] = feedback
+            report_layout.addWidget(feedback)
+            preview = QListWidget()
+            preview.setViewMode(QListView.ViewMode.IconMode)
+            preview.setResizeMode(QListView.ResizeMode.Adjust)
+            preview.setMovement(QListView.Movement.Static)
+            preview.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+            preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            preview.setIconSize(QSize(38, 44))
+            preview.setGridSize(QSize(122, 98))
+            preview.setMinimumHeight(240)
+            self.purchase_previews[report] = preview
+            report_layout.addWidget(preview)
             report_layout.addWidget(picker)
+            self.fields[f"daily_{report}_mode"].currentTextChanged.connect(
+                lambda _value, key=report: self.update_purchase(key))
+            picker.listbox.itemSelectionChanged.connect(lambda key=report: self.update_purchase(key))
+            self.update_purchase(report)
         options = QWidget()
         tabs.addTab(options, "高级设置")
         advanced = column(options, 20)
@@ -580,6 +600,8 @@ class AssistantApp(QMainWindow):
             if name in self.orders and isinstance(value, dict):
                 self.orders[name].restore(value)
         self.check_images.setPlainText(data.get("images", ""))
+        for report in ("i", "ii"):
+            self.update_purchase(report)
         self.show_page(data.get("page") if data.get("page") in self.pages else TASKS[0])
 
     def load(self):
@@ -619,6 +641,8 @@ class AssistantApp(QMainWindow):
                 self.scheme_tabs.setTabText(index, name)
                 self.scheme_tabs.setTabData(index, name)
             self.save_state.setText("已保存")
+            for report in ("i", "ii"):
+                self.update_purchase(report, saved=True)
             return True
         except OSError as exc:
             self.error("保存配置失败", exc)
@@ -632,6 +656,38 @@ class AssistantApp(QMainWindow):
             picker.listbox.itemSelectionChanged.connect(self.mark_changed)
             picker.listbox.model().rowsInserted.connect(self.mark_changed)
         self.check_images.textChanged.connect(self.mark_changed)
+
+    def purchase_order(self, report):
+        plan = self.get(f"daily_{report}_mode")
+        if plan == "使用模板设置":
+            return None
+        if plan == "自定义":
+            selected = self.orders[f"daily_{report}"].snapshot()["selected"]
+            return selected + [value for value in MATERIALS if value not in selected]
+        first = {"Smart 优先": "smart", "Cute 优先": "cute"}.get(plan)
+        return ([first] if first else []) + [value for value in MATERIALS if value != first]
+
+    def update_purchase(self, report, saved=False):
+        plan = self.get(f"daily_{report}_mode")
+        order = self.purchase_order(report)
+        picker = self.orders[f"daily_{report}"]
+        picker.setVisible(plan == "自定义")
+        preview = self.purchase_previews[report]
+        preview.setVisible(order is not None and plan != "自定义")
+        preview.clear()
+        for rank, value in enumerate(order or [], 1):
+            item = QListWidgetItem(f"{rank}. {LABELS[value]}", preview)
+            item.setIcon(QIcon(str(Path(__file__).parent / f"assets/skill-reports/{report}/{value}.png")))
+        status = "已保存" if saved else "当前选择"
+        if order is None:
+            text = f"{status}：使用识别模板中的采购顺序，运行时根据实际迷宫模板确定。"
+        else:
+            text = f"{status}：{plan}。采购顺序：" + " → ".join(LABELS[value] for value in order)
+            if plan == "自定义" and not picker.snapshot()["selected"]:
+                text = "请至少选择一种优先采购类型，当前配置无法运行。"
+        if not saved:
+            text += "\n修改后点击顶部「保存修改」，启动任务也会自动保存。"
+        self.purchase_feedback[report].setText(text)
 
     def mark_changed(self, *args):
         if self.restoring:
@@ -710,6 +766,113 @@ class AssistantApp(QMainWindow):
         for name in self.presets:
             menu.addAction(name, lambda key=name: self.open_scheme(key))
         menu.exec(self.preset_panel.mapToGlobal(self.preset_panel.rect().bottomRight()))
+
+    def manage_schemes(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("方案管理")
+        dialog.resize(560, 420)
+        layout = column(dialog, 24)
+        layout.addWidget(label("关闭顶部标签只收起页面。这里可以打开、重命名或删除方案。", "muted"))
+        listing = QListWidget()
+        layout.addWidget(listing, 1)
+        def refresh():
+            listing.clear()
+            for name in self.presets:
+                item = QListWidgetItem(name + (" · 当前" if name == self.scheme_name else ""), listing)
+                item.setData(Qt.ItemDataRole.UserRole, name)
+            listing.setCurrentRow(0)
+        def selected():
+            return listing.currentItem().data(Qt.ItemDataRole.UserRole) if listing.currentItem() else None
+        def open_selected():
+            if selected():
+                self.open_scheme(selected())
+                dialog.accept()
+        def rename_selected():
+            name = selected()
+            if name:
+                value, accepted = QInputDialog.getText(dialog, "重命名方案", "新名称", text=name)
+                if accepted and self.rename_scheme(name, value.strip()):
+                    refresh()
+        def delete_selected():
+            if selected() and self.delete_scheme(selected()):
+                refresh()
+        row = QHBoxLayout()
+        row.addWidget(button("打开", open_selected, True))
+        row.addWidget(button("重命名", rename_selected))
+        row.addWidget(button("删除方案", delete_selected))
+        row.addStretch()
+        row.addWidget(button("关闭", dialog.accept))
+        layout.addLayout(row)
+        refresh()
+        dialog.exec()
+
+    def apply_scheme_management(self, presets, drafts, active, current):
+        """Persist first so a failed rename/delete cannot discard an in-memory scheme."""
+        try:
+            CONFIG.parent.mkdir(parents=True, exist_ok=True)
+            temporary = CONFIG.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"version": 1, "current": current, "presets": presets,
+                                            "active_scheme": active, "drafts": drafts},
+                                            ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary.replace(CONFIG)
+        except OSError as exc:
+            self.error("方案管理保存失败", exc)
+            return False
+        self.restoring = True
+        self.presets, self.scheme_drafts, self.scheme_name = presets, drafts, active
+        self.restore(current)
+        self.scheme_tabs.blockSignals(True)
+        while self.scheme_tabs.count():
+            self.scheme_tabs.removeTab(0)
+        self.scheme_tabs.blockSignals(False)
+        self.refresh_presets()
+        self.restoring = False
+        self.save_state.setText("方案管理已保存")
+        return True
+
+    def rename_scheme(self, name, new_name):
+        if self.task or self.pending:
+            return False
+        if not new_name or (new_name != name and new_name in self.presets):
+            self.error("无法重命名", "名称不能为空，也不能与已有方案重复。")
+            return False
+        if name not in self.presets:
+            return False
+        presets = json.loads(json.dumps(self.presets))
+        drafts = json.loads(json.dumps(self.scheme_drafts))
+        current = self.snapshot()
+        drafts[self.scheme_name] = self.scheme_snapshot()
+        presets[new_name] = presets.pop(name)
+        presets[new_name].setdefault("fields", {})["scheme_title"] = new_name
+        if name in drafts:
+            drafts[new_name] = drafts.pop(name)
+            drafts[new_name].setdefault("fields", {})["scheme_title"] = new_name
+        active = new_name if self.scheme_name == name else self.scheme_name
+        if active == new_name:
+            current["fields"]["scheme_title"] = new_name
+        return self.apply_scheme_management(presets, drafts, active, current)
+
+    def delete_scheme(self, name):
+        if self.task or self.pending or name not in self.presets:
+            return False
+        if len(self.presets) == 1:
+            self.error("无法删除", "请至少保留一个方案。可以先新建方案，再删除此方案。")
+            return False
+        if not self.confirm("删除方案", f"删除「{name}」及其未保存的草稿？此操作不能撤销。"):
+            return False
+        presets = {k: v for k, v in self.presets.items() if k != name}
+        drafts = dict(self.scheme_drafts)
+        drafts[self.scheme_name] = self.scheme_snapshot()
+        drafts.pop(name, None)
+        active = next(iter(presets)) if self.scheme_name == name else self.scheme_name
+        current = self.snapshot()
+        if self.scheme_name == name:
+            data = drafts.get(active, presets[active])
+            global_fields = {k: v for k, v in current["fields"].items() if k in GLOBAL_FIELDS}
+            current = {**self.default_scheme, **data,
+                       "fields": {**self.default_scheme["fields"], **data.get("fields", {}), **global_fields}}
+            current["fields"]["scheme_title"] = active
+        return self.apply_scheme_management(presets, drafts, active, current)
 
     def close_scheme(self, index):
         if self.task or self.pending:

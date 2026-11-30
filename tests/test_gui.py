@@ -170,6 +170,52 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(args[args.index("--daily-ii-priority") + 1], "smart")
         self.assertFalse(self.app.orders["daily_ii"].listbox.item(0).icon().isNull())
 
+    def test_purchase_feedback_matches_selected_plan_and_preserves_custom_order(self):
+        picker = self.app.orders["daily_ii"]
+        picker.restore({"order": ["shy", "smart"], "selected": ["shy"]})
+        self.app.set_field("daily_ii_mode", "Smart 优先")
+        self.assertEqual(self.app.purchase_previews["ii"].item(0).text(), "1. Smart")
+        self.assertIn("Smart → Aggressive", self.app.purchase_feedback["ii"].text())
+        self.assertIn("未保存", self.app.save_state.text())
+        self.app.set_field("daily_i_mode", "Cute 优先")
+        self.assertEqual(self.app.purchase_previews["i"].item(0).text(), "1. Cute")
+        self.assertTrue(self.app.save())
+        self.assertIn("已保存", self.app.purchase_feedback["ii"].text())
+        self.app.load()
+        self.assertEqual(self.app.purchase_previews["ii"].item(0).text(), "1. Smart")
+        self.app.set_field("daily_ii_mode", "自定义")
+        self.assertEqual(picker.snapshot()["selected"], ["shy"])
+        self.assertIn("Shy → Aggressive", self.app.purchase_feedback["ii"].text())
+
+    def test_scheme_management_rename_and_delete_survive_reload(self):
+        from muvluv_assistant import gui
+        with patch.object(gui.QInputDialog, "getText", return_value=("活动", True)):
+            self.app.new_scheme()
+        self.app.set_field("rounds", "8")
+        self.assertTrue(self.app.rename_scheme("活动", "新活动"))
+        self.assertEqual(self.app.scheme_name, "新活动")
+        self.assertEqual(self.app.get("rounds"), "8")
+        with patch.object(self.app, "confirm", return_value=True):
+            self.assertTrue(self.app.delete_scheme("新活动"))
+        self.assertEqual(self.app.scheme_name, "默认方案")
+        self.app.load()
+        self.assertNotIn("新活动", self.app.presets)
+        self.assertNotIn("新活动", self.app.scheme_drafts)
+        self.assertEqual(self.app.scheme_tabs.count(), 1)
+
+    def test_delete_cancel_and_disk_failure_preserve_scheme(self):
+        from muvluv_assistant import gui
+        with patch.object(gui.QInputDialog, "getText", return_value=("活动", True)):
+            self.app.new_scheme()
+        with patch.object(self.app, "confirm", return_value=False):
+            self.assertFalse(self.app.delete_scheme("活动"))
+        with (patch.object(self.app, "confirm", return_value=True),
+              patch.object(Path, "replace", side_effect=OSError("disk unavailable")),
+              patch.object(self.app, "error")):
+            self.assertFalse(self.app.delete_scheme("活动"))
+        self.assertEqual(self.app.scheme_name, "活动")
+        self.assertIn("活动", self.app.presets)
+
     def test_all_pages_and_diagnostic_commands(self):
         from muvluv_assistant.gui import TASKS
         for name in TASKS:
