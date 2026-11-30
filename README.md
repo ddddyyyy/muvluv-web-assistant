@@ -8,6 +8,10 @@
 
 克隆后在项目根目录运行 `git submodule update --init --recursive`。迷宫、模拟训练和截图命令会启动独立 Chrome，并在打开游戏前自动加载 `extension` 子模块里的剧情语音扩展。独立窗口默认使用 `.local/browser-profile/`，首次在该窗口登录，以后复用该目录保存的登录状态和扩展设置。用 `--profile` 指定其他专用目录。扩展测试可运行 `node --test extension/tests/extension.test.cjs`。
 
+## 图形界面
+
+先运行 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` 安装依赖。Windows 双击 `open-gui.cmd`，即可在桌面窗口配置并启动所有现有任务。也可运行 `.\.venv\Scripts\python.exe -m muvluv_assistant.gui`。界面提供迷宫、模拟训练、通用推图、截图、框选裁图和识别检查，支持保存预设、查看日志与停止任务。[界面使用与实现](docs/desktop-ui.md)
+
 ## 手动游玩与脚本接手
 
 Windows 可双击 `open-game.cmd`。也可在仓库根目录运行：

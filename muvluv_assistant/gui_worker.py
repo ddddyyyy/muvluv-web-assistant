@@ -1,0 +1,186 @@
+"""Structured desktop transport for the existing CLI."""
+
+import builtins
+from contextlib import contextmanager
+import json
+from pathlib import Path
+from queue import Empty, Queue
+import sys
+from threading import Event, Lock, Thread
+
+
+@contextmanager
+def task_lock(arguments):
+    if arguments[0] not in {"maze", "training", "progress"}:
+        yield
+        return
+    from .browser import DEFAULT_PROFILE, _dedicated_profile
+    profile = DEFAULT_PROFILE
+    if "--profile" in arguments:
+        profile = Path(arguments[arguments.index("--profile") + 1])
+    profile = _dedicated_profile(profile)
+    profile.mkdir(parents=True, exist_ok=True)
+    with (profile / "gui-task.lock").open("a+b") as file:
+        file.seek(0, 2)
+        if file.tell() == 0:
+            file.write(b"0")
+            file.flush()
+        file.seek(0)
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError("同一专用目录已有 GUI 任务运行，请先停止它。") from exc
+        try:
+            yield
+        finally:
+            file.seek(0)
+            if sys.platform == "win32":
+                msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(file.fileno(), fcntl.LOCK_UN)
+
+
+def serve(arguments: list[str]) -> int:
+    # Initialize native libraries before a background thread blocks on stdin.
+    # Windows CRT initialization may acquire stdio locks while loading DLLs.
+    from playwright.sync_api import Page
+    from .browser import GameBrowser
+    from .__main__ import main
+
+    output = sys.stdout
+    lock = Lock()
+    cancelled = Event()
+    answers = Queue()
+
+    def emit(kind, **values):
+        with lock:
+            output.write(json.dumps({"type": kind, **values}, ensure_ascii=False) + "\n")
+            output.flush()
+
+    def receive():
+        for line in sys.stdin:
+            try:
+                message = json.loads(line)
+                if message["type"] == "cancel":
+                    cancelled.set()
+                elif message["type"] == "answer":
+                    answers.put(message.get("value", ""))
+            except (ValueError, KeyError):
+                continue
+        cancelled.set()
+
+    def check_cancel():
+        if cancelled.is_set():
+            raise KeyboardInterrupt
+
+    class LogStream:
+        def __init__(self):
+            self.pending = ""
+
+        def write(self, value):
+            self.pending += value
+            while "\n" in self.pending:
+                line, self.pending = self.pending.split("\n", 1)
+                if line:
+                    emit("log", text=line)
+                    if line.startswith("Game window ready."):
+                        emit("browser_ready")
+
+        def flush(self):
+            if self.pending:
+                emit("log", text=self.pending)
+                self.pending = ""
+
+        def isatty(self):
+            return False
+
+    def ask(prompt=""):
+        check_cancel()
+        emit("prompt", text=prompt)
+        while True:
+            check_cancel()
+            try:
+                return answers.get(timeout=.1)
+            except Empty:
+                pass
+
+    Thread(target=receive, daemon=True).start()
+    sys.stdout = sys.stderr = LogStream()
+    builtins.input = ask
+
+    # All gameplay inputs share this entry point. Cancellation is checked again
+    # immediately before delegating to its geometry and hit-test validation.
+    original_click = GameBrowser.click
+    original_capture = GameBrowser.capture
+    original_wait = Page.wait_for_timeout
+
+    def click(self, *args, **kwargs):
+        check_cancel()
+        return original_click(self, *args, **kwargs)
+
+    def capture(self, *args, **kwargs):
+        check_cancel()
+        return original_capture(self, *args, **kwargs)
+
+    def wait(self, milliseconds):
+        remaining = milliseconds
+        while remaining > 0:
+            check_cancel()
+            interval = min(remaining, 100)
+            original_wait(self, interval)
+            remaining -= interval
+        check_cancel()
+
+    GameBrowser.click = click
+    GameBrowser.capture = capture
+    Page.wait_for_timeout = wait
+    try:
+        if arguments[0] == "inspect":
+            result = inspect_browser(arguments[1:], emit)
+        else:
+            with task_lock(arguments):
+                result = main(arguments)
+    except KeyboardInterrupt:
+        result = 130
+    except Exception as exc:
+        emit("log", text=str(exc))
+        result = 1
+    finally:
+        sys.stdout.flush()
+    emit("finished", code=result, cancelled=cancelled.is_set() or result == 130)
+    return result
+
+
+def inspect_browser(arguments, emit):
+    from playwright.sync_api import sync_playwright
+    from .browser import _dedicated_profile
+    from .__main__ import _matches_game_url
+    from .browser import find_ready_game
+
+    profile = _dedicated_profile(Path(arguments[0]))
+    endpoint_file = profile / "assistant-endpoint"
+    if not endpoint_file.is_file():
+        emit("log", text="助手浏览器尚未启动，请点击「打开游戏」。")
+        return 1
+    endpoint = endpoint_file.read_text(encoding="utf-8").strip()
+    if not endpoint.startswith("ws://127.0.0.1:"):
+        raise ValueError("专用浏览器端点无效")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.connect_over_cdp(endpoint, timeout=5000)
+        try:
+            pages = [page for ctx in browser.contexts for page in ctx.pages if _matches_game_url(page.url)]
+            game = find_ready_game(pages)
+            emit("log", text="游戏画布已就绪。" if game else "浏览器已连接，请登录或等待游戏画布加载。")
+            emit("browser_status", ready=game is not None)
+        finally:
+            browser.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(serve(sys.argv[1:]))

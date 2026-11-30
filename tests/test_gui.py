@@ -1,0 +1,141 @@
+import json
+import os
+from pathlib import Path
+from queue import Queue
+import subprocess
+import sys
+from threading import Thread
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from muvluv_assistant.gui_worker import task_lock
+
+
+class WorkerTests(unittest.TestCase):
+    def test_worker_initializes_native_libraries_with_input_pipe_open(self):
+        with TemporaryDirectory() as directory:
+            worker = subprocess.Popen(
+                [sys.executable, "-u", "-m", "muvluv_assistant.gui_worker", "inspect", directory],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                encoding="utf-8", errors="replace",
+            )
+            events = Queue()
+            def read():
+                for line in worker.stdout:
+                    events.put(json.loads(line))
+            Thread(target=read, daemon=True).start()
+            try:
+                self.assertEqual(events.get(timeout=10)["type"], "log")
+                self.assertEqual(events.get(timeout=5)["type"], "finished")
+                self.assertEqual(worker.wait(timeout=5), 1)
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+                    worker.communicate()
+                worker.stdin.close()
+                worker.stdout.close()
+                worker.stderr.close()
+
+    def test_cancel_while_waiting_for_confirmation(self):
+        script = """
+from muvluv_assistant import __main__ as cli
+from muvluv_assistant.gui_worker import serve
+def fake_main(args):
+    input("prepare game")
+    print("unexpected action")
+    return 0
+cli.main = fake_main
+raise SystemExit(serve(["capture"]))
+"""
+        worker = subprocess.Popen(
+            [sys.executable, "-u", "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, encoding="utf-8",
+        )
+        try:
+            self.assertEqual(json.loads(worker.stdout.readline())["type"], "prompt")
+            stdout, stderr = worker.communicate('{"type":"cancel"}\n', timeout=10)
+            events = [json.loads(line) for line in stdout.splitlines()]
+            self.assertEqual(events[-1], {"type": "finished", "code": 130, "cancelled": True})
+            self.assertNotIn("unexpected action", stdout)
+            self.assertEqual(worker.returncode, 130)
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+                worker.communicate()
+
+    def test_same_profile_rejects_second_automation_and_releases_after_exit(self):
+        with TemporaryDirectory() as directory:
+            args = ["maze", "--profile", str(Path(directory) / "profile")]
+            with task_lock(args):
+                with self.assertRaises(ValueError):
+                    with task_lock(args):
+                        pass
+            with task_lock(args):
+                pass
+
+
+@unittest.skipUnless(os.environ.get("MUVLUV_TEST_GUI"), "set MUVLUV_TEST_GUI=1 to test desktop widgets")
+class GuiTests(unittest.TestCase):
+    def setUp(self):
+        from PySide6.QtWidgets import QApplication
+        from muvluv_assistant import gui
+        self.application = QApplication.instance() or QApplication([])
+        self.application.setStyle("Fusion")
+        self.application.setStyleSheet(gui.STYLES)
+        self.directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(gui, "CONFIG", Path(self.directory) / "gui.json"))
+        self.app = gui.AssistantApp()
+        self.app.show()
+        self.application.processEvents()
+        def destroy():
+            self.app.closing = True
+            self.app.timer.stop()
+            self.app.close()
+            self.app.deleteLater()
+            self.application.processEvents()
+        self.addCleanup(destroy)
+
+    def test_configuration_roundtrip_and_training_order(self):
+        picker = self.app.orders["training"]
+        picker.restore({"order": ["smart", "all", "cute"], "selected": ["smart", "cute"]})
+        self.app.set_field("rounds", "7")
+        args = self.app.command("training")
+        self.assertEqual(args[args.index("--types") + 1:args.index("--types") + 3], ["smart", "cute"])
+        self.assertTrue(self.app.save())
+        self.app.set_field("rounds", "2")
+        self.app.load()
+        self.assertEqual(self.app.get("rounds"), "7")
+        self.assertEqual(self.app.orders["training"].snapshot()["selected"], ["smart", "cute"])
+
+    def test_empty_training_and_invalid_rounds_are_rejected(self):
+        self.app.orders["training"].restore({"selected": []})
+        with self.assertRaises(ValueError):
+            self.app.command("training")
+        self.app.set_field("rounds", "0")
+        with self.assertRaises(ValueError):
+            self.app.command("maze")
+
+    def test_all_pages_and_diagnostic_commands(self):
+        from muvluv_assistant.gui import TASKS
+        for name in TASKS:
+            self.app.show_page(name)
+            self.application.processEvents()
+            self.assertEqual(self.app.heading.text(), name)
+        self.app.set_field("crop_source", "source file.png")
+        self.app.set_field("crop_output", "cropped file.png")
+        self.app.set_field("crop_rect", "5 10 40 60")
+        self.assertEqual(self.app.command("crop"), ["crop", "source file.png", "cropped file.png", "5", "10", "40", "60"])
+        self.app.set_field("check_templates", "templates.toml")
+        self.app.check_images.setPlainText("first file.png\nsecond.png")
+        self.assertEqual(self.app.command("check"), ["check", "--templates", "templates.toml", "first file.png", "second.png"])
+
+    def test_primary_action_visible_at_reference_size(self):
+        from PySide6.QtCore import QPoint
+        self.app.resize(700, 760)
+        self.app.show_page("迷宫周回")
+        self.application.processEvents()
+        button = self.app.primary_button
+        self.assertTrue(button.isVisible())
+        bottom = button.mapTo(self.app, QPoint(0, 0)).y() + button.height()
+        self.assertLess(bottom, self.app.height())
