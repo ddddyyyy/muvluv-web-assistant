@@ -65,14 +65,16 @@ def open_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
     if attached is None:
         profile.mkdir(parents=True, exist_ok=True)
         executable = Path(sys.executable)
-        if executable.name.casefold() == "pythonw.exe":
-            executable = executable.with_name("python.exe")
+        if os.name == "nt":
+            windowless = executable.with_name("pythonw.exe")
+            if windowless.is_file():
+                executable = windowless
         with (profile / "assistant-browser.log").open("ab") as log:
             process = subprocess.Popen(
                 [str(executable), "-m", "muvluv_assistant.browser_host", str(profile), browser],
                 cwd=Path(__file__).resolve().parents[1], stdin=subprocess.DEVNULL,
                 stdout=log, stderr=log, close_fds=True,
-                creationflags=(subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else 0,
+                creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else 0,
                 start_new_session=os.name != "nt",
             )
         deadline = monotonic() + 30

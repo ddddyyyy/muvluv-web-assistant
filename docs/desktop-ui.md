@@ -46,7 +46,7 @@ Windows 双击仓库根目录的 `open-gui.cmd`，或在仓库根目录运行：
 
 任务取消标志在截图、游戏点击和浏览器轮询前检查，等待终端输入时也能取消。浏览器阻塞调用完成或超时后继续检查取消。退出状态以执行进程结果为准，异常退出和启动错误保留在日志中。GUI 启动器使用 pythonw，执行进程使用 python 并隐藏终端窗口。
 
-`browser_host.py` 持有 Playwright 的启动管道，作为独立进程运行，输出写入专用目录内的 `assistant-browser.log`。GUI、CLI 与 open-game.cmd 的启动进程均可退出。每个专用目录由系统文件锁限制一个宿主，宿主在 Chrome 关闭后清理端点并退出。客户端按专用目录发现端点，连接失败才尝试启动宿主。
+`browser_host.py` 持有 Playwright 的启动管道，作为独立进程运行，输出写入专用目录内的 `assistant-browser.log`。Windows 优先使用同环境的 pythonw.exe，并设置 CREATE_NO_WINDOW，避免虚拟环境启动器弹出可被关闭的 Python 控制台。GUI、CLI 与 open-game.cmd 的启动进程均可退出。每个专用目录由系统文件锁限制一个宿主，宿主在 Chrome 关闭后清理端点并退出。客户端按专用目录发现端点，连接失败才尝试启动宿主。
 
 ## 验收
 
