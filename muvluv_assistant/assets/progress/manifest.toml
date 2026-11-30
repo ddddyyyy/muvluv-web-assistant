@@ -1,0 +1,87 @@
+[templates.launch]
+file = "launch.png"
+region = [1127, 656, 72, 45]
+threshold = 0.78
+min_light = 0
+
+[templates.prepare]
+file = "prepare.png"
+region = [100, 15, 164, 41]
+threshold = 0.82
+min_light = 165
+
+[templates.skip]
+file = "skip.png"
+region = [1162, 48, 81, 39]
+threshold = 0.8
+min_light = 126
+
+[templates.turn]
+file = "turn.png"
+region = [862, 4, 99, 38]
+threshold = 0.76
+min_light = 0
+
+[templates.pause]
+file = "pause.png"
+region = [1078, 41, 47, 49]
+threshold = 0.76
+min_light = 60
+
+[templates.victory]
+file = "victory.png"
+region = [314, 8, 723, 137]
+threshold = 0.82
+min_light = 125
+
+[templates.next]
+file = "next.png"
+region = [1115, 646, 83, 48]
+threshold = 0.82
+min_light = 130
+
+[templates.defeat]
+file = "defeat.png"
+region = [147, 11, 953, 138]
+threshold = 0.82
+min_light = 90
+
+[templates.quest]
+file = "quest.png"
+region = [980, 630, 290, 85]
+threshold = 0.88
+min_light = 145
+
+[[screens]]
+name = "quest"
+require = ["quest"]
+click = "quest"
+
+[[screens]]
+name = "prepare"
+require = ["prepare", "launch"]
+click = "launch"
+
+[[screens]]
+name = "battle"
+require = ["turn", "pause"]
+click = "skip"
+
+[[screens]]
+name = "victory"
+require = ["victory", "next"]
+click = "next"
+
+[[screens]]
+name = "defeat"
+require = ["defeat"]
+
+[templates.story]
+file = "story.png"
+region = [970, 630, 300, 85]
+threshold = 0.88
+min_light = 145
+
+[[screens]]
+name = "story"
+require = ["story"]

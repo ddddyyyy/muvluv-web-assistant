@@ -20,6 +20,7 @@ from .maze import Kind, MazeRun
 from .shop import DAILY_MATERIALS
 from .training import DEFAULT_TEMPLATES, TRAINING_TYPES, TrainingRun, TrainingVision
 from .vision import HEIGHT, WIDTH, Vision
+from .progress import DEFAULT_PROGRESS_TEMPLATES, ProgressVision, run_progress
 
 
 MAZE_TEMPLATES = Path(".local/maze-templates")
@@ -52,7 +53,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     training.add_argument("--types", nargs="+", choices=TRAINING_TYPES, default=TRAINING_TYPES)
     training.add_argument("--templates", type=Path, default=DEFAULT_TEMPLATES)
     training.add_argument("--failure-image", type=Path, help="save the last frame if paused")
-    for command in (browser, capture, maze, training):
+    progress = commands.add_parser("progress", help="advance selected main or event quests until story, defeat or end")
+    progress.add_argument("--templates", type=Path, default=DEFAULT_PROGRESS_TEMPLATES)
+    progress.add_argument("--failure-image", type=Path)
+    for command in (browser, capture, maze, training, progress):
         command.add_argument("--profile", type=Path, default=DEFAULT_PROFILE, help="assistant-only browser data directory")
         command.add_argument("--browser", choices=("chrome", "chromium"), default="chrome")
     crop = commands.add_parser("crop", help="extract a template from a normalized frame")
@@ -366,7 +370,9 @@ def open_browser(
                 if answer.strip().lower() == "q":
                     return 0
                 game = _wait_for_open_game(context)
-        if args.command == "training":
+        if args.command == "progress":
+            result = run_progress(game, vision, args.failure_image)
+        elif args.command == "training":
             assert isinstance(vision, TrainingVision)
             result = run_training(game, vision, tuple(dict.fromkeys(args.types)), args.failure_image)
         else:
@@ -405,6 +411,8 @@ def main(argv: list[str] | None = None) -> int:
             return int(missing)
         if args.command == "training":
             return open_browser(args, TrainingVision.load(args.templates))
+        if args.command == "progress":
+            return open_browser(args, ProgressVision(args.templates))
         if args.floor and not (args.auto_enter or args.resume):
             raise ValueError("--floor is used with --auto-enter or --resume")
         profiles = load_maze_profiles(args.templates)

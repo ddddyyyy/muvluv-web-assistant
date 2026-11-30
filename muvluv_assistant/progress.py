@@ -1,0 +1,146 @@
+"""Advance the selected quest until story, defeat or a recognized end screen."""
+
+from dataclasses import dataclass
+from copy import deepcopy
+from pathlib import Path
+from time import monotonic
+import tomllib
+
+import cv2
+
+from .vision import HEIGHT, WIDTH, load_templates
+
+
+DEFAULT_PROGRESS_TEMPLATES = Path(__file__).with_name("assets") / "progress" / "manifest.toml"
+
+
+@dataclass(frozen=True)
+class ProgressScreen:
+    name: str
+    point: tuple[float, float] | None = None
+
+
+class ProgressVision:
+    def __init__(self, manifest: Path):
+        with manifest.open("rb") as file:
+            config = tomllib.load(file)
+        self.templates = load_templates(manifest.parent, config["templates"])
+        self.rules = config["screens"]
+        for rule in self.rules:
+            if rule["name"] not in {"quest", "prepare", "battle", "victory", "story", "complete", "defeat"}:
+                raise ValueError("unsupported progress screen")
+            for key in (*rule["require"], *rule.get("exclude", [])):
+                if key not in self.templates:
+                    raise ValueError(f"missing progress template: {key}")
+            if rule.get("click") and rule["click"] not in self.templates:
+                raise ValueError("missing progress click template")
+
+    def observe(self, image):
+        if image.shape[:2] != (HEIGHT, WIDTH):
+            raise ValueError("expected a normalized 1280x720 game frame")
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        matches = {name: template.match(gray) for name, template in self.templates.items()}
+        rules = [
+            rule for rule in self.rules
+            if all(matches[key] is not None for key in rule["require"])
+            and not any(matches[key] is not None for key in rule.get("exclude", []))
+        ]
+        # Stop screens take precedence over controls underneath an overlay.
+        stops = [rule for rule in rules if rule["name"] in {"story", "complete", "defeat"}]
+        candidates = stops or rules
+        if len(candidates) != 1:
+            return ProgressScreen("unknown")
+        rule = candidates[0]
+        return ProgressScreen(rule["name"], matches.get(rule.get("click")))
+
+
+class ProgressRun:
+    def __init__(self, now: float):
+        self.previous = None
+        self.pending = None
+        self.phase = "quest"
+        self.victories = 0
+        self.deadline = now + 60
+        self.finished = None
+        self.retry_at = 0
+        self.retries = 0
+
+    def observe(self, screen: ProgressScreen, now: float) -> tuple[str, str]:
+        if self.finished:
+            return self.finished
+        stable = self.previous == screen
+        self.previous = screen
+        if stable and screen.name in {"story", "complete", "defeat"}:
+            self.finished = ("done", screen.name)
+            return self.finished
+        if now >= self.deadline:
+            self.finished = ("stop", f"waiting for {self.phase}, last screen {screen.name}")
+            return self.finished
+        if not stable or screen.name == "unknown":
+            return "wait", ""
+        allowed = {
+            "quest": {"quest", "prepare", "battle"},
+            "prepare": {"prepare", "battle"},
+            "battle": {"battle", "victory"},
+            "victory": {"quest", "prepare", "victory"},
+        }
+        if screen.name not in allowed[self.phase]:
+            return "wait", ""
+        if screen.name == "battle" and self.phase != "battle":
+            self.phase = "battle"
+            self.pending = None
+            self.deadline = now + 240
+        if self.pending == screen.name:
+            if screen.name in {"battle", "victory"} and screen.point is not None and now >= self.retry_at and self.retries < 2:
+                self.retries += 1
+                self.retry_at = now + 3
+                return "click", f"retry {screen.name}"
+            return "wait", ""
+        if screen.point is None:
+            return "wait", ""
+        if screen.name == "victory" and self.phase == "battle":
+            self.victories += 1
+        self.phase = screen.name
+        self.pending = screen.name
+        self.retry_at = now + 3
+        self.retries = 0
+        self.deadline = now + (240 if screen.name in {"prepare", "battle"} else 60)
+        return "click", screen.name
+
+
+def run_progress(browser, vision: ProgressVision, failure_image: Path | None) -> int:
+    from .browser import CanvasNotReady, CanvasLayoutChanged, CanvasUnavailable
+    from .__main__ import write_png
+    from playwright.sync_api import Error
+
+    run = ProgressRun(monotonic())
+    frame = None
+    try:
+        while True:
+            before = None
+            try:
+                frame = browser.capture()
+                screen = vision.observe(frame.image)
+                before = deepcopy(run)
+                action, detail = run.observe(screen, monotonic())
+                if action == "click":
+                    browser.click(frame, screen.point)
+                    print(f"Progress victories={run.victories}: {detail}", flush=True)
+                elif action in {"done", "stop"}:
+                    print(f"Progress victories={run.victories}: {detail}", flush=True)
+                    if action == "done":
+                        return 0 if detail != "defeat" else 1
+                    break
+            except (CanvasNotReady, CanvasLayoutChanged):
+                if before is not None:
+                    run = before
+                run.previous = None
+                if monotonic() >= run.deadline:
+                    raise TimeoutError("game canvas remained unavailable")
+            browser.page.wait_for_timeout(400)
+    except (CanvasUnavailable, Error, TimeoutError) as exc:
+        print(f"Progress paused: {exc}", flush=True)
+    if frame is not None and failure_image is not None:
+        write_png(failure_image, frame.image)
+        print(f"Last frame saved to {failure_image}", flush=True)
+    return 1
