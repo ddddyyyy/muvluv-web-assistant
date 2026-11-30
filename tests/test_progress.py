@@ -44,6 +44,6 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(self.stable(run, "battle", 4)[0], "click")
         deadline = run.deadline
         for now in (8, 12):
-            self.assertEqual(self.stable(run, "battle", now)[0], "click")
+            self.assertEqual(run.observe(ProgressScreen("battle", (1150, 670)), now)[0], "click")
         self.assertEqual(self.stable(run, "battle", 16)[0], "wait")
         self.assertEqual(run.deadline, deadline)
