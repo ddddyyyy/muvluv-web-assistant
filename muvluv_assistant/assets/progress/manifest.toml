@@ -48,6 +48,7 @@ min_light = 90
 
 [templates.quest]
 file = "quest.png"
+blur_sigma = 1.0
 region = [980, 630, 290, 85]
 threshold = 0.88
 min_light = 145

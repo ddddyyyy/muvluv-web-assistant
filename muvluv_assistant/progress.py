@@ -1,14 +1,16 @@
 """Advance the selected quest until story, defeat or a recognized end screen."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from copy import deepcopy
 from pathlib import Path
 from time import monotonic
 import tomllib
+import math
 
 import cv2
 
 from .vision import HEIGHT, WIDTH, load_templates
+from .notices import NoticeVision
 
 
 DEFAULT_PROGRESS_TEMPLATES = Path(__file__).with_name("assets") / "progress" / "manifest.toml"
@@ -25,6 +27,16 @@ class ProgressVision:
         with manifest.open("rb") as file:
             config = tomllib.load(file)
         self.templates = load_templates(manifest.parent, config["templates"])
+        self.notices = NoticeVision()
+        self.blur = {}
+        for name, spec in config["templates"].items():
+            sigma = float(spec.get("blur_sigma", 0))
+            if not math.isfinite(sigma) or not 0 <= sigma <= 2:
+                raise ValueError(f"{name}: blur_sigma must be between 0 and 2")
+            if sigma:
+                self.blur[name] = sigma
+                template = self.templates[name]
+                self.templates[name] = replace(template, image=cv2.GaussianBlur(template.image, (0, 0), sigma))
         self.rules = config["screens"]
         for rule in self.rules:
             if rule["name"] not in {"quest", "prepare", "battle", "victory", "story", "complete", "defeat"}:
@@ -38,8 +50,13 @@ class ProgressVision:
     def observe(self, image):
         if image.shape[:2] != (HEIGHT, WIDTH):
             raise ValueError("expected a normalized 1280x720 game frame")
+        notice = self.notices.observe(image)
+        if notice is not None:
+            return ProgressScreen("notice", notice)
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        matches = {name: template.match(gray) for name, template in self.templates.items()}
+        frames = {sigma: cv2.GaussianBlur(gray, (0, 0), sigma) for sigma in set(self.blur.values())}
+        matches = {name: template.match(frames[self.blur[name]] if name in self.blur else gray)
+                   for name, template in self.templates.items()}
         rules = [
             rule for rule in self.rules
             if all(matches[key] is not None for key in rule["require"])
@@ -64,6 +81,8 @@ class ProgressRun:
         self.finished = None
         self.retry_at = 0
         self.retries = 0
+        self.notice_retries = 0
+        self.notice_at = 0
 
     def observe(self, screen: ProgressScreen, now: float) -> tuple[str, str]:
         if self.finished:
@@ -78,8 +97,15 @@ class ProgressRun:
             return self.finished
         if not stable or screen.name == "unknown":
             return "wait", ""
+        if screen.name == "notice":
+            if screen.point is not None and now >= self.notice_at and self.notice_retries < 3:
+                self.notice_retries += 1
+                self.notice_at = now + 3
+                return "click", "dismiss notice"
+            return "wait", ""
+        self.notice_retries = 0
         allowed = {
-            "quest": {"quest", "prepare", "battle"},
+            "quest": {"quest", "prepare", "battle", "victory"},
             "prepare": {"prepare", "battle"},
             "battle": {"battle", "victory"},
             "victory": {"quest", "prepare", "victory"},
@@ -98,7 +124,7 @@ class ProgressRun:
             return "wait", ""
         if screen.point is None:
             return "wait", ""
-        if screen.name == "victory" and self.phase == "battle":
+        if screen.name == "victory" and self.phase in {"quest", "battle"}:
             self.victories += 1
         self.phase = screen.name
         self.pending = screen.name
@@ -125,6 +151,7 @@ def run_progress(browser, vision: ProgressVision, failure_image: Path | None) ->
         "story": "已到剧情入口，停止推进",
         "defeat": "战斗失败，停止推进",
         "complete": "关卡已完成，停止推进",
+        "notice": "已识别升级或通知弹窗，关闭后继续推进",
     }
     try:
         while True:

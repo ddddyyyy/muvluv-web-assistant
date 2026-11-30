@@ -21,6 +21,24 @@ class ProgressTests(unittest.TestCase):
         run.observe(screen, 0)
         self.assertEqual(run.observe(screen, .5), ("click", "quest"))
 
+    def test_next_quest_after_victory_accepts_real_1_10_button(self):
+        path = Path(__file__).parent / "fixtures/progress/quest-1-10.png"
+        patch = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        frame[630:715, 980:1270] = patch
+        screen = ProgressVision(DEFAULT_PROGRESS_TEMPLATES).observe(frame)
+        self.assertEqual(screen.name, "quest")
+        run = ProgressRun(0)
+        self.stable(run, "quest", 1)
+        self.stable(run, "prepare", 4)
+        self.stable(run, "battle", 7)
+        self.stable(run, "victory", 10)
+        self.assertEqual(run.victories, 1)
+        run.observe(ProgressScreen("unknown"), 12)
+        self.assertEqual(run.observe(screen, 13)[0], "wait")
+        self.assertEqual(run.observe(screen, 13.5), ("click", "quest"))
+        self.assertEqual(run.phase, "quest")
+
     def stable(self, run, name, now, point=(1150, 670)):
         screen = ProgressScreen(name, point)
         run.observe(screen, now)
@@ -64,3 +82,22 @@ class ProgressTests(unittest.TestCase):
             self.assertEqual(run.observe(ProgressScreen("battle", (1150, 670)), now)[0], "click")
         self.assertEqual(self.stable(run, "battle", 16)[0], "wait")
         self.assertEqual(run.deadline, deadline)
+
+    def test_level_up_notice_preserves_battle_result_and_has_bounded_retries(self):
+        run = ProgressRun(0)
+        self.stable(run, "battle", 1)
+        deadline = run.deadline
+        self.assertEqual(self.stable(run, "notice", 4)[0], "click")
+        self.assertEqual(run.observe(ProgressScreen("notice", (1150, 670)), 8)[0], "click")
+        self.assertEqual(run.observe(ProgressScreen("notice", (1150, 670)), 12)[0], "click")
+        self.assertEqual(run.observe(ProgressScreen("notice", (1150, 670)), 16)[0], "wait")
+        self.assertEqual(run.deadline, deadline)
+        self.assertEqual(run.phase, "battle")
+        self.assertEqual(self.stable(run, "victory", 20), ("click", "victory"))
+        self.assertEqual(run.victories, 1)
+
+    def test_resume_at_result_with_notice_continues_to_quest(self):
+        run = ProgressRun(0)
+        self.assertEqual(self.stable(run, "notice", 1)[0], "click")
+        self.assertEqual(self.stable(run, "victory", 4), ("click", "victory"))
+        self.assertEqual(self.stable(run, "quest", 7), ("click", "quest"))
