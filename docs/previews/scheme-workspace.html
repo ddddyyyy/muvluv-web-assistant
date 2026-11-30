@@ -26,12 +26,16 @@
 #scheme-workspace .page-head { display:flex; align-items:flex-start; flex-wrap:wrap; gap:12px; justify-content:space-between; margin-bottom:24px; }
 #scheme-workspace .muted { color:var(--muted); }
 #scheme-workspace .subline { margin-top:6px; color:var(--muted); }
-#scheme-workspace .workspace { display:grid; grid-template-columns:184px minmax(0,1fr); gap:20px; }
-#scheme-workspace .schemes { min-width:0; }
-#scheme-workspace .scheme-list { display:grid; gap:8px; margin-top:16px; }
-#scheme-workspace .scheme-item { text-align:left; padding:14px 12px; border-color:transparent; background:transparent; width:100%; overflow-wrap:anywhere; }
-#scheme-workspace .scheme-item[aria-pressed=true] { background:white; border-color:#d5e2ef; box-shadow:0 2px 6px #24344606; }
-#scheme-workspace .scheme-item small { display:block; color:var(--muted); margin-top:5px; font-size:12px; }
+#scheme-workspace .workspace { display:block; }
+#scheme-workspace .scheme-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 20px; border-bottom:1px solid var(--line); background:#f9fafc; }
+#scheme-workspace .scheme-tabs { display:flex; flex-wrap:wrap; gap:6px; min-width:0; flex:1; }
+#scheme-workspace .document-tab { display:flex; align-items:center; gap:4px; border:1px solid transparent; border-radius:7px; padding:3px; min-width:0; }
+#scheme-workspace .document-tab.active { background:white; border-color:#d6e3ed; }
+#scheme-workspace .document-tab button { border:0; background:transparent; min-height:30px; padding:4px 8px; }
+#scheme-workspace .document-name { max-width:190px; overflow-wrap:anywhere; text-align:left; }
+#scheme-workspace .document-close { color:#8a97a6; }
+#scheme-workspace .scheme-manager { background:white; padding:16px 24px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px; }
+#scheme-workspace .no-scheme { padding:48px 24px; background:white; border:1px solid var(--line); border-radius:10px; }
 #scheme-workspace .editor { min-width:0; display:grid; gap:24px; }
 #scheme-workspace .group-heading { margin-bottom:10px; }
 #scheme-workspace .panel { background:white; border:1px solid var(--line); border-radius:10px; padding:20px; }
@@ -71,7 +75,6 @@
 #scheme-workspace .ordered button { min-height:30px; padding:2px 8px; }
 #scheme-workspace .empty { padding:48px 20px; background:white; border:1px solid var(--line); border-radius:10px; }
 @media(max-width:880px) {
-  #scheme-workspace .workspace { grid-template-columns:150px minmax(0,1fr); gap:16px; }
   #scheme-workspace .layout { grid-template-columns:104px minmax(0,1fr); }
   #scheme-workspace nav { padding-inline:6px; }
   #scheme-workspace .main { padding-right:16px; }
@@ -82,8 +85,7 @@
   #scheme-workspace .layout { display:flex; flex-direction:column; }
   #scheme-workspace nav { flex-direction:row; flex-wrap:wrap; padding:10px 14px; }
   #scheme-workspace .main { padding:18px; }
-  #scheme-workspace .workspace { display:block; }
-  #scheme-workspace .scheme-list { grid-template-columns:repeat(2,minmax(0,1fr)); margin:12px 0 24px; }
+  #scheme-workspace .scheme-bar { padding:10px 14px; }
   #scheme-workspace .topbar { padding:18px; gap:12px; }
   #scheme-workspace .toolbar { gap:8px; }
   #scheme-workspace .pair { grid-template-columns:1fr; }
@@ -93,18 +95,19 @@
 <section id="scheme-workspace" aria-label="方案工作台设计">
   <div class="app">
     <header class="topbar"><span class="brand">Muv-Luv 网页助手</span><div class="toolbar"><span class="connection" data-connection>游戏窗口未连接</span><button type="button" class="quiet" data-connect>连接游戏</button><button type="button" data-save disabled>保存修改</button><button type="button" class="primary" data-run>运行方案</button></div></header>
+    <div class="scheme-bar"><div class="scheme-tabs" data-scheme-tabs role="tablist" aria-label="已打开方案"></div><button type="button" data-new aria-label="新建方案">＋ 新方案</button><button type="button" class="quiet" data-manage>全部方案</button></div>
+    <div class="scheme-manager" data-manager hidden aria-label="所有已保存方案"></div>
     <div class="layout">
-      <nav aria-label="应用页面"><button type="button" data-page="schemes" aria-pressed="true">方案</button><button type="button" data-page="running" aria-pressed="false">运行</button><button type="button" data-page="logs" aria-pressed="false">日志</button><button type="button" data-page="settings" aria-pressed="false">设置</button></nav>
+      <nav aria-label="方案内页面"><button type="button" data-page="info" aria-pressed="false">方案信息</button><button type="button" data-page="maze" aria-pressed="true">迷宫周回</button><button type="button" data-page="training" aria-pressed="false">模拟训练</button><button type="button" data-page="progress" aria-pressed="false">主线与活动</button><button type="button" data-page="running" aria-pressed="false">运行</button><button type="button" data-page="logs" aria-pressed="false">日志</button><button type="button" data-page="settings" aria-pressed="false">设置</button></nav>
       <main class="main">
+        <section class="no-scheme" data-no-scheme hidden><h2>打开一个方案</h2><p class="subline">点击顶部「全部方案」打开已有方案，或新建方案。</p></section>
         <section data-view="schemes">
-          <div class="page-head"><div><h2>方案配置</h2><p class="subline" data-summary>迷宫周回 · 2 轮 · 自动进入</p></div><span class="save-state" data-save-state aria-live="polite">已保存</span></div>
+          <div class="page-head"><div><h2 data-editor-heading>迷宫周回</h2><p class="subline" data-summary>迷宫周回 · 2 轮 · 自动进入</p></div><span class="save-state" data-save-state aria-live="polite">已保存</span></div>
           <div class="workspace">
-            <aside class="schemes" aria-label="已保存方案"><button type="button" data-new style="width:100%">新建方案</button><div class="scheme-list" data-scheme-list></div></aside>
             <div class="editor">
-              <section data-scheme-info><h3 class="group-heading">方案信息</h3><div class="panel form-grid"><label>方案名称<input data-name value="日常迷宫"></label><label>备注<input data-note value="当前区域，完成两轮后结束"></label></div></section>
-              <div class="segments" aria-label="配置分组"><button type="button" data-editor-tab="base" aria-pressed="true">基本设置</button><button type="button" data-editor-tab="shop" aria-pressed="false">结算采购</button><button type="button" data-editor-tab="advanced" aria-pressed="false">高级设置</button></div>
+              <section data-scheme-info hidden><h3 class="group-heading">方案信息</h3><div class="panel form-grid"><label>方案名称<input data-name value="日常迷宫"></label><label>备注<input data-note value="当前区域，完成两轮后结束"></label></div></section>
+              <div class="segments" data-editor-tabs aria-label="功能配置分组"><button type="button" data-editor-tab="base" aria-pressed="true">基本设置</button><button type="button" data-editor-tab="shop" aria-pressed="false">结算采购</button><button type="button" data-editor-tab="advanced" aria-pressed="false">高级设置</button></div>
               <section data-editor-pane="base"><h3 class="group-heading">基本设置</h3><div class="panel form-grid">
-                <div><label>任务类型</label><div class="segments" data-task-tabs><button type="button" data-task="maze" aria-pressed="true">迷宫周回</button><button type="button" data-task="training" aria-pressed="false">模拟训练</button><button type="button" data-task="progress" aria-pressed="false">主线与活动</button></div></div>
                 <div class="pair" data-maze><label>周回次数<input type="number" min="1" max="999" value="2" data-rounds></label><label>启动方式<select data-mode><option value="auto">自动进入迷宫</option><option value="manual">等待手动准备</option><option value="resume">接管当前探索</option></select></label></div>
                 <div data-training hidden><label>挑战属性</label><div class="advanced-content"><label class="check"><input type="checkbox" data-train-type="all" checked>全属性</label><label class="check"><input type="checkbox" data-train-type="aggressive" checked>Aggressive</label><label class="check"><input type="checkbox" data-train-type="smart" checked>Smart</label><label class="check"><input type="checkbox" data-train-type="shy" checked>Shy</label><label class="check"><input type="checkbox" data-train-type="cute" checked>Cute</label></div></div>
                 <p class="muted" data-progress hidden>从游戏当前选中的主线或活动节点开始，遇到剧情入口或战败时停止。</p>
@@ -125,7 +128,7 @@
             </div>
           </div>
         </section>
-        <section data-view="running" hidden><div class="page-head"><div><h2>运行</h2><p class="subline">本次使用的方案与执行状态</p></div></div><div class="run-summary"><div><h3 data-run-title>暂无运行任务</h3><p class="muted" data-run-description>选择方案后，点击顶部「运行方案」。</p></div><button type="button" data-open-logs>查看日志</button></div><div class="panel"><h3>浏览器会话</h3><p class="subline">停止任务或关闭助手后，游戏窗口继续保留。</p></div></section>
+        <section data-view="running" hidden><div class="page-head"><div><h2>运行</h2><p class="subline">本次使用的方案与执行状态</p></div></div><div class="run-summary"><div><h3 data-run-title>暂无运行任务</h3><p class="muted" data-run-description>选择方案后，点击顶部运行按钮。</p></div><button type="button" data-open-logs>查看日志</button></div><div class="panel"><h3>浏览器会话</h3><p class="subline">停止任务或关闭助手后，游戏窗口继续保留。</p></div></section>
         <section data-view="logs" hidden><div class="page-head"><div><h2>日志</h2><p class="subline">任务输出与停止原因</p></div><div class="log-controls"><label class="check"><input type="checkbox" checked data-wrap>自动换行</label><button type="button" data-copy>复制</button><button type="button" data-clear>清空</button></div></div><div class="logs" data-logs aria-live="polite">尚无运行记录</div><p class="tip" data-copy-result></p></section>
         <section data-view="settings" hidden><div class="page-head"><div><h2>设置</h2><p class="subline">浏览器与本地工具</p></div></div><div class="panel form-grid"><label>专用浏览器数据目录<input value=".local/browser-profile"></label><p class="muted">启动时自动检查已有游戏窗口。任务接手后使用原来的页面。</p><label>诊断工具<select><option>画布截图</option><option>框选裁剪模板</option><option>识别检查</option></select></label><p class="muted">剧情语音扩展会在游戏窗口启动时自动加载。</p></div></section>
       </main>
@@ -150,19 +153,49 @@
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const stored = window.openai?.widgetState?.modelContent;
   let schemes = Array.isArray(stored?.schemes) && stored.schemes.length ? stored.schemes : initial;
-  let current = stored?.current || 1;
-  if (!schemes.some(s=>s.id===current)) current=schemes[0].id;
-  let draft = clone(schemes.find(s=>s.id===current));
+  let opened = (stored?.opened || schemes.slice(0,2).map(s=>s.id)).filter(id=>schemes.some(s=>s.id===id));
+  let current = opened.includes(stored?.current) ? stored.current : opened[0] || null;
+  let draft = current ? clone(schemes.find(s=>s.id===current)) : null;
   let drafts = {};
+  let activeTasks = stored?.activeTasks || {};
+  let views = {};
+  let activeTask = activeTasks[current] || draft?.task || "maze";
+  let currentPage = activeTask;
   let tier = "ii", dirty = false, running = false, connected = false;
   let editorPane = "base";
   let logs = [], runSnapshot = null;
   const find = (selector) => root.querySelector(selector);
-  const persist = () => window.openai?.setWidgetState({modelContent:{schemes,current},privateContent:null}).catch(()=>{});
-  const summary = (s) => taskNames[s.task] + (s.task==="maze" ? " · "+s.rounds+" 轮 · "+modeNames[s.mode]+" · "+(s.plans.ii==="page"?"按页面顺序采购":labels[s.orders.ii[0]]+" 优先") : "");
+  const persist = () => window.openai?.setWidgetState({modelContent:{schemes,current,opened,activeTasks},privateContent:null}).catch(()=>{});
+  const summary = (s,task=s.task) => taskNames[task] + (task==="maze" ? " · "+s.rounds+" 轮 · "+modeNames[s.mode]+" · "+(s.plans.ii==="page"?"按页面顺序采购":labels[s.orders.ii[0]]+" 优先") : "");
   function page(name) {
-    root.querySelectorAll("[data-view]").forEach(v=>v.hidden=v.dataset.view!==name);
-    root.querySelectorAll("[data-page]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.page===name)));
+    currentPage=name;
+    if(taskNames[name]){
+      activeTask=name;
+      if(current)activeTasks[current]=name;
+      editorPane="base";
+    }
+    if(current)views[current]=name;
+    render();
+    find(".main").scrollTop=0;
+    persist();
+  }
+  function displayPage() {
+    const target = taskNames[currentPage] || currentPage==="info" ? "schemes" : currentPage;
+    root.querySelectorAll("[data-view]").forEach(v=>v.hidden=v.dataset.view!==target||(target==="schemes"&&!current));
+    root.querySelectorAll("[data-page]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.page===currentPage)));
+    find("[data-no-scheme]").hidden=Boolean(current)||target!=="schemes";
+    find("[data-editor-heading]").textContent=currentPage==="info"?"方案信息":taskNames[activeTask];
+  }
+  function activate(id) {
+    if(running)return;
+    if(!opened.includes(id))opened.push(id);
+    current=id;
+    draft=clone(drafts[id]||schemes.find(s=>s.id===id));
+    dirty=Boolean(drafts[id]);
+    activeTask=activeTasks[id]||draft.task||"maze";
+    currentPage=views[id]||activeTask;
+    editorPane="base";
+    render();persist();
     find(".main").scrollTop=0;
   }
   function markDirty() {
@@ -171,22 +204,39 @@
     find("[data-save]").disabled=running;
     find("[data-save-state]").textContent="有未保存的修改";
     find("[data-save-state]").classList.add("dirty");
-    find("[data-summary]").textContent=summary(draft);
+    find("[data-summary]").textContent=draft.name+" · "+summary(draft,activeTask);
     renderList();
   }
   function renderList() {
-    const list=find("[data-scheme-list]");
-    list.replaceChildren(...schemes.map(s=>{
-      const b=document.createElement("button");
-      b.type="button";b.className="scheme-item";b.disabled=running;b.setAttribute("aria-pressed",String(s.id===current));
-      const displayed=drafts[s.id]||s;
-      const title=document.createElement("span");title.textContent=displayed.name;
-      const detail=document.createElement("small");detail.textContent=drafts[s.id]?"有未保存的修改":summary(s);
-      b.append(title,detail);
-      b.addEventListener("click",()=>{
-        if(running)return;
-        current=s.id;draft=clone(drafts[s.id]||s);dirty=Boolean(drafts[s.id]);render();persist();
+    const tabs=find("[data-scheme-tabs]");
+    tabs.replaceChildren(...opened.map(id=>{
+      const s=drafts[id]||schemes.find(s=>s.id===id);
+      const tab=document.createElement("div");
+      tab.className="document-tab"+(id===current?" active":"");
+      const b=document.createElement("button");b.type="button";b.className="document-name";
+      b.setAttribute("role","tab");b.setAttribute("aria-selected",String(id===current));
+      b.setAttribute("aria-label",s.name+(drafts[id]?"，有未保存修改":""));
+      b.textContent=s.name+(drafts[id]?" ●":"");b.disabled=running;
+      b.addEventListener("click",()=>activate(id));
+      const close=document.createElement("button");close.type="button";close.className="document-close";
+      close.textContent="×";close.disabled=running;close.setAttribute("aria-label","关闭方案标签 "+s.name);
+      close.setAttribute("data-tooltip","只关闭标签，保留方案与草稿");
+      close.addEventListener("click",()=>{
+        const index=opened.indexOf(id);
+        opened=opened.filter(value=>value!==id);
+        if(id===current){
+          current=opened[Math.min(index,opened.length-1)]||null;
+          if(current){activate(current);return;}
+          draft=null;dirty=false;
+        }
+        render();persist();
       });
+      tab.append(b,close);return tab;
+    }));
+    find("[data-manager]").replaceChildren(...schemes.map(s=>{
+      const b=document.createElement("button");b.type="button";b.disabled=running;
+      b.textContent=(drafts[s.id]||s).name+(drafts[s.id]?" · 未保存":"");
+      b.addEventListener("click",()=>{activate(s.id);find("[data-manager]").hidden=true;});
       return b;
     }));
   }
@@ -229,31 +279,36 @@
   }
   function render() {
     renderList();
+    displayPage();
+    find("[data-run]").disabled=!current;
+    find("[data-run]").textContent=running?"停止任务":"运行"+taskNames[activeTask];
+    find("[data-save]").disabled=!current||!dirty||running;
+    if(!draft)return;
     find("[data-name]").value=draft.name;find("[data-note]").value=draft.note;
     find("[data-rounds]").value=draft.rounds;find("[data-mode]").value=draft.mode;
-    find("[data-summary]").textContent=summary(draft);
+    find("[data-summary]").textContent=draft.name+" · "+summary(draft,activeTask);
     find("[data-save-state]").textContent=dirty?"有未保存的修改":"已保存";
     find("[data-save-state]").classList.toggle("dirty",dirty);
     find("[data-save]").disabled=!dirty||running;
-    root.querySelectorAll("[data-task]").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.task===draft.task));b.disabled=running;});
-    ["maze","training","progress"].forEach(t=>find("[data-"+t+"]").hidden=draft.task!==t);
+    ["maze","training","progress"].forEach(t=>find("[data-"+t+"]").hidden=activeTask!==t);
     find("[data-restrict]").checked=Boolean(draft.restrict);
     find("[data-restrict]").disabled=running||draft.mode==="manual";
-    find("[data-area-options]").hidden=draft.task!=="maze";
-    find("[data-area-field]").hidden=draft.task!=="maze"||!draft.restrict;
+    find("[data-area-options]").hidden=activeTask!=="maze";
+    find("[data-area-field]").hidden=activeTask!=="maze"||!draft.restrict;
     find("[data-area]").value=draft.area||"第 40 区域";
     find("[data-recognition]").value=draft.recognition||"自动选择已安装配置";
     find("[data-failure]").checked=draft.failure!==false;
     root.querySelectorAll("[data-train-type]").forEach(c=>c.checked=(draft.training||["all","aggressive","smart","shy","cute"]).includes(c.dataset.trainType));
-    find("[data-shop]").hidden=draft.task!=="maze";
+    find("[data-shop]").hidden=activeTask!=="maze";
     renderBooks();
-    if(draft.task!=="maze"&&editorPane==="shop")editorPane="base";
-    find("[data-scheme-info]").hidden=editorPane!=="base";
+    if(activeTask!=="maze"&&editorPane==="shop")editorPane="base";
+    find("[data-scheme-info]").hidden=currentPage!=="info";
+    find("[data-editor-tabs]").hidden=currentPage==="info";
     root.querySelectorAll("[data-editor-tab]").forEach(b=>{
       b.setAttribute("aria-pressed",String(b.dataset.editorTab===editorPane));
-      b.disabled=b.dataset.editorTab==="shop"&&draft.task!=="maze";
+      b.hidden=b.dataset.editorTab==="shop"&&activeTask!=="maze";
     });
-    root.querySelectorAll("[data-editor-pane]").forEach(p=>p.hidden=p.dataset.editorPane!==editorPane);
+    root.querySelectorAll("[data-editor-pane]").forEach(p=>p.hidden=currentPage==="info"||p.dataset.editorPane!==editorPane);
   }
   function log(message) {
     const time=new Date().toLocaleTimeString("zh-CN",{hour12:false});
@@ -261,9 +316,10 @@
     find("[data-logs]").textContent=logs.join("\n");
   }
   function save() {
-    if(!find("[data-name]").value.trim()) {find("[data-name]").focus();return false;}
-    if(draft.task==="maze"&&!find("[data-rounds]").reportValidity())return false;
-    if(draft.task==="training"&&draft.training?.length===0){
+    if(!find("[data-name]").value.trim()) {page("info");find("[data-name]").focus();return false;}
+    if(activeTask==="maze"&&!find("[data-rounds]").reportValidity()){page("maze");return false;}
+    if(activeTask==="training"&&draft.training?.length===0){
+      page("training");
       find("[data-save-state]").textContent="请至少选择一种挑战属性";return false;
     }
     draft.name=find("[data-name]").value.trim();
@@ -278,7 +334,6 @@
   find("[data-rounds]").addEventListener("input",e=>{draft.rounds=e.target.value;markDirty();});
   find("[data-mode]").addEventListener("change",e=>{draft.mode=e.target.value;if(draft.mode==="manual")draft.restrict=false;markDirty();render();});
   find("[data-save]").addEventListener("click",save);
-  root.querySelectorAll("[data-task]").forEach(b=>b.addEventListener("click",()=>{draft.task=b.dataset.task;markDirty();render();}));
   root.querySelectorAll("[data-editor-tab]").forEach(b=>b.addEventListener("click",()=>{editorPane=b.dataset.editorTab;render();}));
   root.querySelectorAll("[data-tier]").forEach(b=>b.addEventListener("click",()=>{tier=b.dataset.tier;renderBooks();}));
   find("[data-purchase]").addEventListener("change",e=>{
@@ -289,21 +344,21 @@
   });
   find("[data-new]").addEventListener("click",()=>{
     if(running)return;
-    const s=clone(initial[0]);s.id=Date.now();s.name="新方案";s.note="";
-    schemes.push(s);current=s.id;draft=clone(s);dirty=true;render();persist();
+    const s=clone(initial[0]);s.id=Math.max(...schemes.map(s=>s.id))+1;s.name="新方案";s.note="";
+    schemes.push(s);drafts[s.id]=clone(s);activate(s.id);page("info");
   });
   root.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>page(b.dataset.page)));
   find("[data-open-logs]").addEventListener("click",()=>page("logs"));
   find("[data-connect]").addEventListener("click",()=>{connected=true;find("[data-connection]").textContent="游戏窗口已连接";log("已连接助手专用游戏窗口");});
   find("[data-run]").addEventListener("click",()=>{
     if(running){
-      running=false;find("[data-run]").textContent="运行方案";
+      running=false;
       find("[data-run-title]").textContent="任务已停止";
       find("[data-run-description]").textContent="游戏窗口继续保留";
       log("任务已停止");
     }else{
       if(!save())return;
-      connected=true;running=true;runSnapshot=clone(draft);
+      connected=true;running=true;runSnapshot={...clone(draft),task:activeTask};
       find("[data-connection]").textContent="游戏窗口已连接";
       find("[data-run]").textContent="停止任务";
       find("[data-run-title]").textContent=runSnapshot.name;
@@ -314,6 +369,7 @@
     render();
   });
   find("[data-restrict]").addEventListener("change",e=>{draft.restrict=e.target.checked;find("[data-area-field]").hidden=!e.target.checked;markDirty();});
+  find("[data-manage]").addEventListener("click",()=>{find("[data-manager]").hidden=!find("[data-manager]").hidden;});
   find("[data-area]").addEventListener("change",e=>{draft.area=e.target.value;markDirty();});
   find("[data-recognition]").addEventListener("change",e=>{draft.recognition=e.target.value;markDirty();});
   find("[data-failure]").addEventListener("change",e=>{draft.failure=e.target.checked;markDirty();});
@@ -330,8 +386,11 @@
   window.addEventListener("openai:set_globals",e=>{
     const next=e.detail?.globals?.widgetState?.modelContent;
     if(!next?.schemes?.length||running)return;
-    schemes=next.schemes;current=next.current||schemes[0].id;
-    draft=clone(schemes.find(s=>s.id===current)||schemes[0]);dirty=false;drafts={};render();
+    schemes=next.schemes;opened=(next.opened||schemes.map(s=>s.id)).filter(id=>schemes.some(s=>s.id===id));
+    current=opened.includes(next.current)?next.current:opened[0]||null;
+    draft=current?clone(schemes.find(s=>s.id===current)):null;
+    activeTasks=next.activeTasks||{};activeTask=activeTasks[current]||draft?.task||"maze";
+    currentPage=activeTask;dirty=false;drafts={};render();
   });
   render();
   const design={space:20};
