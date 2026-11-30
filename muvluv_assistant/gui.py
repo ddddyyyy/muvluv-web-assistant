@@ -13,7 +13,7 @@ from PySide6.QtGui import QPixmap, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QLineEdit,
     QComboBox, QVBoxLayout, QHBoxLayout, QScrollArea,
-    QListWidget, QListWidgetItem, QAbstractItemView, QPlainTextEdit, QFileDialog,
+    QListWidget, QListWidgetItem, QAbstractItemView, QPlainTextEdit, QFileDialog, QSizePolicy,
     QMessageBox, QInputDialog, QTabWidget, QDialog, QToolButton,
 )
 
@@ -120,7 +120,10 @@ def column(parent=None, margins=0, spacing=16):
 def label(text, name=""):
     widget = QLabel(text)
     widget.setObjectName(name)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
     widget.setWordWrap(True)
+    widget.setContentsMargins(0, 2, 0, 2)
+    widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
     return widget
 
 
@@ -128,6 +131,8 @@ def button(text, callback, primary=False, quiet=False):
     widget = QPushButton(text)
     widget.setProperty("primary", primary)
     widget.setProperty("quiet", quiet)
+    widget.ensurePolished()
+    widget.setMinimumHeight(max(40, widget.fontMetrics().lineSpacing() + 16))
     widget.clicked.connect(lambda checked=False: callback())
     return widget
 
@@ -339,6 +344,8 @@ class AssistantApp(QMainWindow):
         else:
             entry = QLineEdit(default)
         self.fields[name] = entry
+        entry.ensurePolished()
+        entry.setMinimumHeight(max(40, entry.fontMetrics().lineSpacing() + 16))
         row.addWidget(entry, 1)
         if browse:
             row.addWidget(button("选择", lambda: self.browse(name, browse)))
@@ -841,8 +848,6 @@ class AssistantApp(QMainWindow):
                     continue
                 if kind == "log":
                     self.append_log(event["text"])
-                    if worker.role == "task" and not self.prompt_worker:
-                        self.detail.setText(event["text"][:160])
                 elif kind == "browser_status":
                     self.update_browser_status(event["ready"])
                     if worker is self.task:

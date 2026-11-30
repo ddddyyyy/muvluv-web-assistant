@@ -171,6 +171,16 @@ class GuiTests(unittest.TestCase):
             self.app.close()
             launch.assert_not_called()
 
+    def test_long_log_text_stays_in_log_and_preserves_status_caption(self):
+        from types import SimpleNamespace
+        worker = SimpleNamespace(role="task")
+        previous = self.app.detail.text()
+        message = "Last frame saved to " + "very-long-directory/" * 30 + "screenshot.png"
+        self.app.queue.put((worker, {"type": "log", "text": message}))
+        self.app.poll()
+        self.assertEqual(self.app.detail.text(), previous)
+        self.assertIn(message, self.app.log.toPlainText())
+
     def test_background_status_refresh_preserves_task_and_log(self):
         from types import SimpleNamespace
         from pathlib import Path

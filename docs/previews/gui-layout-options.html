@@ -1,0 +1,259 @@
+<style>
+#gui-layout-options { --surface:#fff; --page:#f5f7fb; --ink:#243146; --sub:#68788d; --line:#e2e7f0; --purple:#5742ae; --tint:#efebfb; --body-pad:32px; --ui-font:14px; color-scheme:light; }
+#gui-layout-options * { box-sizing:border-box; }
+#gui-layout-options [hidden] { display:none !important; }
+#gui-layout-options .draft-stage { min-height:680px; }
+#gui-layout-options .app { min-height:650px; display:flex; flex-direction:column; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:clip; font:var(--ui-font)/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif; }
+#gui-layout-options h2,#gui-layout-options h3,#gui-layout-options p { margin:0; }
+#gui-layout-options h2 { font-size:25px; font-weight:500; line-height:1.4; }
+#gui-layout-options h3 { font-size:16px; font-weight:500; }
+#gui-layout-options .muted { color:var(--sub); }
+#gui-layout-options .app-head { min-height:70px; display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding:18px 28px; border-bottom:1px solid var(--line); }
+#gui-layout-options .brand { font-weight:500; }
+#gui-layout-options .connection { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-left:auto; }
+#gui-layout-options .connection-text { color:var(--sub); font-size:13px; }
+#gui-layout-options button,#gui-layout-options input,#gui-layout-options select { font:inherit; color:var(--ink); }
+#gui-layout-options button { min-height:42px; padding:8px 18px; border:1px solid var(--line); border-radius:8px; background:white; }
+#gui-layout-options button:hover { background:#f6f4fc; }
+#gui-layout-options button:focus-visible,#gui-layout-options input:focus-visible,#gui-layout-options select:focus-visible,#gui-layout-options summary:focus-visible { outline:2px solid #9d8bd7; outline-offset:3px; }
+#gui-layout-options .primary { color:white; background:var(--purple); border-color:var(--purple); padding-inline:24px; }
+#gui-layout-options .primary:hover { background:#49378f; }
+#gui-layout-options button:disabled { opacity:.45; }
+#gui-layout-options .quiet { border:0; padding-inline:8px; color:var(--sub); background:transparent; }
+#gui-layout-options .tabs { display:flex; flex-wrap:wrap; gap:6px; padding:12px 24px; border-bottom:1px solid var(--line); }
+#gui-layout-options .tabs button,#gui-layout-options .side button { border:0; background:transparent; color:var(--sub); text-align:left; }
+#gui-layout-options button[aria-pressed=true] { background:var(--tint); color:#49348e; }
+#gui-layout-options .workspace { padding:var(--body-pad); }
+#gui-layout-options .hero { display:flex; align-items:flex-start; flex-wrap:wrap; justify-content:space-between; gap:16px; margin-bottom:32px; }
+#gui-layout-options .hero p { margin-top:8px; }
+#gui-layout-options .form { display:grid; gap:28px; }
+#gui-layout-options label { display:grid; gap:10px; font-weight:400; min-width:0; }
+#gui-layout-options input:not([type=checkbox]),#gui-layout-options select { min-width:0; width:100%; min-height:46px; padding:10px 12px; border:1px solid #d8e0ed; border-radius:8px; background:#fff; }
+#gui-layout-options .pair { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+#gui-layout-options details { border-top:1px solid var(--line); padding-top:18px; }
+#gui-layout-options summary { color:var(--sub); padding-block:3px; }
+#gui-layout-options .advanced { display:grid; gap:18px; margin-top:20px; }
+#gui-layout-options .advanced .checks { display:flex; flex-wrap:wrap; gap:12px 24px; }
+#gui-layout-options .check { display:flex; align-items:center; gap:8px; }
+#gui-layout-options input[type=checkbox] { accent-color:var(--purple); width:16px; height:16px; }
+#gui-layout-options .actions { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+#gui-layout-options .status-title { font-weight:500; }
+#gui-layout-options .runlog { margin-top:24px; color:var(--sub); }
+#gui-layout-options .log-lines { padding:16px 0 0 18px; margin:0; }
+#gui-layout-options .single-main { flex:1; width:100%; max-width:680px; margin-inline:auto; padding-block:36px; }
+#gui-layout-options .single-footer { border-top:1px solid var(--line); padding:22px 32px; }
+#gui-layout-options .single-footer .actions { max-width:616px; margin:auto; }
+#gui-layout-options .columns { flex:1; display:grid; grid-template-columns:136px minmax(0,1fr) minmax(220px,28%); }
+#gui-layout-options .side { background:#f4f6fa; padding:24px 12px; display:flex; flex-direction:column; gap:8px; }
+#gui-layout-options .side button { width:100%; padding-inline:14px; }
+#gui-layout-options .config { padding:32px 28px; }
+#gui-layout-options .run-side { padding:32px 24px; border-left:1px solid var(--line); background:#fbfcfe; }
+#gui-layout-options .run-side .runtime-state { margin:24px 0 8px; font-size:20px; font-weight:500; }
+#gui-layout-options .run-side .runlog { margin-top:32px; }
+#gui-layout-options .launch-under { margin-top:28px; display:flex; flex-wrap:wrap; align-items:center; gap:16px; }
+#gui-layout-options .dashboard { flex:1; background:#f7f8fc; padding:var(--body-pad); }
+#gui-layout-options .task-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin:24px 0 28px; }
+#gui-layout-options .task-options button { text-align:left; min-height:100px; padding:18px; background:white; }
+#gui-layout-options .task-options button[aria-pressed=true] { border-color:#aa9cd5; background:#f4f0fd; }
+#gui-layout-options .task-options small { display:block; color:var(--sub); font-size:13px; margin-top:6px; }
+#gui-layout-options .task-panel { background:white; border:1px solid var(--line); border-radius:12px; padding:28px; }
+#gui-layout-options .dashboard .form { gap:24px; }
+#gui-layout-options .dashboard-footer { border-top:1px solid var(--line); padding:20px 28px; background:#fff; }
+#gui-layout-options .compact-log { padding-top:16px; margin-top:20px; }
+#gui-layout-options .auxiliary { background:#f8f9fc; padding:18px; border-radius:8px; }
+@media(max-width:850px) {
+  #gui-layout-options .columns { grid-template-columns:130px minmax(0,1fr); }
+  #gui-layout-options .run-side { grid-column:2; border-left:0; border-top:1px solid var(--line); }
+  #gui-layout-options .side { grid-row:span 2; }
+}
+@media(max-width:600px) {
+  #gui-layout-options .draft-stage { min-height:1120px; }
+  #gui-layout-options .app { min-height:1080px; }
+  #gui-layout-options .app-head { padding:18px; gap:12px; }
+  #gui-layout-options .connection { margin-left:0; width:100%; }
+  #gui-layout-options .tabs { padding:12px; }
+  #gui-layout-options .tabs button { padding-inline:10px; }
+  #gui-layout-options .workspace,#gui-layout-options .dashboard { padding:24px 18px; }
+  #gui-layout-options .hero { margin-bottom:26px; }
+  #gui-layout-options .pair { grid-template-columns:1fr; gap:24px; }
+  #gui-layout-options .columns { display:flex; flex-direction:column; }
+  #gui-layout-options .side { flex-direction:row; flex-wrap:wrap; padding:12px; }
+  #gui-layout-options .side button { width:auto; padding-inline:10px; }
+  #gui-layout-options .config,#gui-layout-options .run-side { padding:24px 18px; }
+  #gui-layout-options .task-options { grid-template-columns:1fr; gap:10px; }
+  #gui-layout-options .task-options button { min-height:70px; }
+  #gui-layout-options .task-panel { padding:22px 18px; }
+  #gui-layout-options .single-footer { padding:22px 18px; }
+  #gui-layout-options .dashboard-footer { padding:22px 18px; }
+}
+</style>
+<div id="gui-layout-options">
+  <div class="viz-carousel" aria-label="桌面界面布局方案" data-previous-label="上一稿" data-next-label="下一稿">
+    <section class="draft-stage" data-variant="轻量单栏" aria-label="轻量单栏方案">
+      <div class="app" data-app="single">
+        <header class="app-head"><span class="brand">Muv-Luv 网页助手</span><div class="connection"><span class="connection-text" data-connection>浏览器未连接</span><button type="button" data-connect>连接游戏</button></div></header>
+        <nav class="tabs" aria-label="任务"><button type="button" data-task="maze" aria-pressed="true">迷宫周回</button><button type="button" data-task="training" aria-pressed="false">模拟训练</button><button type="button" data-task="progress" aria-pressed="false">主线与活动</button><button type="button" class="quiet" data-tools>工具与设置</button></nav>
+        <main class="workspace single-main">
+          <div class="hero"><div><h2 data-heading>迷宫周回</h2><p class="muted" data-description>使用游戏当前区域和阵容</p></div></div>
+          <div class="form-mount"></div>
+        </main>
+        <footer class="single-footer"><div class="actions"><div aria-live="polite"><div class="status-title" data-status>未运行</div><div class="muted" data-result>等待连接游戏窗口</div></div><button type="button" class="primary" data-run disabled>开始迷宫周回</button></div></footer>
+      </div>
+    </section>
+    <section class="draft-stage" data-variant="配置与运行分栏" aria-label="配置与运行分栏方案" hidden>
+      <div class="app" data-app="split">
+        <header class="app-head"><span class="brand">Muv-Luv 网页助手</span><div class="connection"><span class="connection-text" data-connection>浏览器未连接</span><button type="button" data-connect>连接游戏</button></div></header>
+        <div class="columns">
+          <nav class="side" aria-label="任务"><button type="button" data-task="maze" aria-pressed="true">迷宫周回</button><button type="button" data-task="training" aria-pressed="false">模拟训练</button><button type="button" data-task="progress" aria-pressed="false">主线与活动</button><button type="button" data-tools>工具与设置</button></nav>
+          <main class="config">
+            <div class="hero"><div><h2 data-heading>迷宫周回</h2><p class="muted" data-description>使用游戏当前区域和阵容</p></div></div>
+            <div class="form-mount"></div>
+            <div class="launch-under"><button type="button" class="primary" data-run disabled>开始迷宫周回</button></div>
+          </main>
+          <aside class="run-side" aria-label="运行状态"><h3>当前任务</h3><div class="runtime-state" data-status aria-live="polite">未运行</div><p class="muted" data-result>等待连接游戏窗口</p><details class="runlog"><summary>查看运行记录</summary><ul class="log-lines" data-log><li>尚无运行记录</li></ul></details></aside>
+        </div>
+      </div>
+    </section>
+    <section class="draft-stage" data-variant="任务首页" aria-label="任务首页方案" hidden>
+      <div class="app" data-app="home">
+        <header class="app-head"><span class="brand">Muv-Luv 网页助手</span><div class="connection"><span class="connection-text" data-connection>浏览器未连接</span><button type="button" data-connect>连接游戏</button></div></header>
+        <main class="dashboard">
+          <div class="hero"><div><h2>选择任务</h2><p class="muted">使用保存的配置，或调整本次运行参数</p></div><button type="button" class="quiet" data-tools>工具与设置</button></div>
+          <div class="task-options" role="group" aria-label="任务"><button type="button" data-task="maze" aria-pressed="true">迷宫周回<small>重复挑战当前区域</small></button><button type="button" data-task="training" aria-pressed="false">模拟训练<small>按属性顺序挑战</small></button><button type="button" data-task="progress" aria-pressed="false">主线与活动<small>推进到剧情或战败</small></button></div>
+          <section class="task-panel" aria-label="当前任务配置">
+            <div class="form-mount"></div>
+          </section>
+        </main>
+        <footer class="dashboard-footer"><div class="actions"><div aria-live="polite"><div class="status-title" data-status>未运行</div><p class="muted" data-result>等待连接游戏窗口</p></div><button type="button" class="primary" data-run disabled>开始迷宫周回</button></div></footer>
+      </div>
+    </section>
+  </div>
+  <template id="gui-layout-form">
+    <div class="form">
+      <label>配置预设<select data-preset><option value="2">迷宫 2 轮</option><option value="5">迷宫 5 轮</option><option value="custom">自定义配置</option></select></label>
+      <div class="pair" data-maze>
+        <label>周回次数<input data-rounds type="number" value="2" min="1" max="999"></label>
+        <label>启动方式<select data-mode><option>自动进入迷宫</option><option>等待手动准备</option><option>接管当前探索</option></select></label>
+      </div>
+      <div data-training hidden><label>挑战属性</label><div class="advanced"><div class="checks"><label class="check"><input type="checkbox" checked>全属性</label><label class="check"><input type="checkbox" checked>Aggressive</label><label class="check"><input type="checkbox" checked>Smart</label><label class="check"><input type="checkbox" checked>Shy</label><label class="check"><input type="checkbox" checked>Cute</label></div></div></div>
+      <div data-progress hidden><label>起始关卡</label><p class="muted">从游戏当前选择的主线或活动节点开始</p></div>
+      <details data-advanced><summary>更多配置</summary><div class="advanced"><label>模板清单<input type="text" value="自动选择" aria-label="模板清单"></label><label class="check"><input type="checkbox" checked>暂停时保存截图</label><div data-purchases><label>结算商店采购顺序<select><option>使用模板设置</option><option>自定义类型优先级</option></select></label></div><button type="button" class="quiet" data-save>保存为预设</button><p class="muted" data-saved aria-live="polite" hidden>本次配置已保存</p></div></details>
+      <section class="auxiliary" data-auxiliary hidden aria-label="工具与设置"><h3>工具与设置</h3><div class="advanced"><label>浏览器数据目录<input type="text" value=".local/browser-profile"></label><label>诊断工具<select><option>画布截图</option><option>模板裁剪</option><option>识别检查</option></select></label><p class="muted">浏览器扩展在游戏窗口启动时自动加载</p></div></section>
+      <details class="compact-log" data-inline-log><summary>查看运行记录</summary><ul class="log-lines" data-log><li>尚无运行记录</li></ul></details>
+    </div>
+  </template>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("gui-layout-options");
+  const template = document.getElementById("gui-layout-form");
+  const names = {maze:"迷宫周回",training:"模拟训练",progress:"主线与活动"};
+  const descriptions = {maze:"使用游戏当前区域和阵容",training:"按选定属性顺序挑战",progress:"推进到剧情入口或战败时停止"};
+  const saved = window.openai?.widgetState?.modelContent || {};
+  const states = {};
+  const renderers = {};
+  const persist = () => {
+    const modelContent = {};
+    Object.entries(states).forEach(([key, state]) => {
+      modelContent[key] = {task:state.task,rounds:state.rounds};
+    });
+    window.openai?.setWidgetState({modelContent,privateContent:null}).catch(() => {});
+  };
+  root.querySelectorAll("[data-app]").forEach((app) => {
+    const key = app.dataset.app;
+    app.querySelector(".form-mount").append(template.content.cloneNode(true));
+    if (key === "split") app.querySelector("[data-inline-log]").hidden = true;
+    const state = {task:names[saved[key]?.task] ? saved[key].task : "maze",rounds:saved[key]?.rounds || "2",connected:false,running:false};
+    states[key] = state;
+    const run = app.querySelector("[data-run]");
+    const rounds = app.querySelector("[data-rounds]");
+    const preset = app.querySelector("[data-preset]");
+    rounds.value = state.rounds;
+    const logs = app.querySelectorAll("[data-log]");
+    function log(text) {
+      logs.forEach((list) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        list.replaceChildren(item);
+      });
+    }
+    function render() {
+      app.querySelectorAll("[data-task]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.task === state.task));
+        button.disabled = state.running;
+      });
+      const heading = app.querySelector("[data-heading]");
+      const description = app.querySelector("[data-description]");
+      if (heading) heading.textContent = names[state.task];
+      if (description) description.textContent = descriptions[state.task];
+      app.querySelector("[data-maze]").hidden = state.task !== "maze";
+      app.querySelector("[data-training]").hidden = state.task !== "training";
+      app.querySelector("[data-progress]").hidden = state.task !== "progress";
+      app.querySelector("[data-purchases]").hidden = state.task !== "maze";
+      preset.closest("label").hidden = state.task !== "maze";
+      run.disabled = !state.connected;
+      run.textContent = state.running ? "停止任务" : "开始" + names[state.task];
+      app.querySelector("[data-connection]").textContent = state.connected ? "游戏窗口已连接" : "浏览器未连接";
+      app.querySelector("[data-connect]").textContent = state.connected ? "重新检查" : "连接游戏";
+      app.querySelector("[data-status]").textContent = state.running ? "正在运行" : "未运行";
+      app.querySelector("[data-result]").textContent = state.running
+        ? names[state.task] + (state.task === "maze" ? " · 目标 " + rounds.value + " 轮" : "")
+        : state.connected ? "配置完成后即可开始" : "等待连接游戏窗口";
+    }
+    renderers[key] = render;
+    app.querySelectorAll("[data-task]").forEach((button) => button.addEventListener("click", () => {
+      state.task = button.dataset.task; render(); persist();
+    }));
+    app.querySelector("[data-connect]").addEventListener("click", () => {
+      state.connected = true; render(); log("已连接助手专用游戏窗口");
+    });
+    run.addEventListener("click", () => {
+      if (state.task === "maze" && !rounds.reportValidity()) return;
+      const wasRunning = state.running;
+      state.running = !state.running;
+      render();
+      if (wasRunning) {
+        app.querySelector("[data-status]").textContent = "已停止";
+        app.querySelector("[data-result]").textContent = "游戏窗口继续保留";
+      }
+      log(wasRunning ? "任务已停止" : "开始" + names[state.task]);
+    });
+    preset.addEventListener("change", () => {
+      if (preset.value !== "custom") rounds.value = preset.value;
+      state.rounds = rounds.value; persist();
+    });
+    rounds.addEventListener("change", () => { state.rounds = rounds.value; preset.value = "custom"; persist(); });
+    app.querySelector("[data-tools]").addEventListener("click", () => {
+      const panel = app.querySelector("[data-auxiliary]");
+      panel.hidden = !panel.hidden;
+    });
+    app.querySelector("[data-save]").addEventListener("click", () => {
+      app.querySelector("[data-saved]").hidden = false; persist();
+    });
+    render();
+  });
+  window.addEventListener("openai:set_globals", (event) => {
+    const next = event.detail?.globals?.widgetState?.modelContent;
+    if (!next) return;
+    root.querySelectorAll("[data-app]").forEach((app) => {
+      const state = next[app.dataset.app];
+      if (state && names[state.task]) {
+        states[app.dataset.app].task = state.task;
+        states[app.dataset.app].rounds = state.rounds || "2";
+        app.querySelector("[data-rounds]").value = state.rounds || "2";
+        renderers[app.dataset.app]();
+      }
+    });
+  });
+  const design = {spacing:32, text:"14"};
+  const renderDesign = () => {
+    root.style.setProperty("--body-pad", design.spacing + "px");
+    root.style.setProperty("--ui-font", design.text + "px");
+  };
+  if (globalThis.Tweak) {
+    const tweak = new Tweak({container:root,onChange:renderDesign});
+    tweak.addSlider(design,"spacing",{label:"内容留白",min:24,max:44,step:4,unit:"px"});
+    tweak.addSelect(design,"text",{label:"正文字号",options:[{label:"标准",value:"14"},{label:"宽松",value:"16"}]});
+  }
+})();
+</script>
