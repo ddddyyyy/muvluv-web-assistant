@@ -21,6 +21,7 @@ from .shop import DAILY_MATERIALS
 from .training import DEFAULT_TEMPLATES, TRAINING_TYPES, TrainingRun, TrainingVision
 from .vision import HEIGHT, WIDTH, Vision
 from .progress import DEFAULT_PROGRESS_TEMPLATES, ProgressVision, run_progress
+from .diagnostics import task_diagnostics
 
 
 MAZE_TEMPLATES = Path(".local/maze-templates")
@@ -335,6 +336,7 @@ def open_browser(
     with (
         sync_playwright() as playwright,
         open_assistant_browser(playwright.chromium, args.profile, args.browser) as context,
+        task_diagnostics(context, args) as diagnostics,
     ):
         _find_or_open_game_page(context.pages, context.new_page)
         if args.command == "browser":
@@ -363,6 +365,8 @@ def open_browser(
                 if answer.strip().lower() == "q":
                     return 0
                 game = _wait_for_open_game(context)
+        if diagnostics is not None:
+            diagnostics.bind(game)
         if args.command == "progress":
             result = run_progress(game, vision, args.failure_image)
         elif args.command == "training":
@@ -374,6 +378,8 @@ def open_browser(
                 game, vision, args.rounds, args.failure_image,
                 auto_enter=args.auto_enter, resume=args.resume, floor=args.floor,
             )
+        if diagnostics is not None:
+            diagnostics.result = result
         return result
 
 
