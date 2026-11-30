@@ -93,7 +93,11 @@ class ProgressRun:
             self.finished = ("done", screen.name)
             return self.finished
         if now >= self.deadline:
-            self.finished = ("stop", f"waiting for {self.phase}, last screen {screen.name}")
+            detail = f"waiting for {self.phase}, last screen {screen.name}"
+            if self.pending == screen.name and screen.name in {"quest", "prepare"}:
+                name = "关卡开始" if screen.name == "quest" else "出战"
+                detail = f"{name}按钮点击后页面未切换，已尝试 {self.retries + 1} 次，停止等待"
+            self.finished = ("stop", detail)
             return self.finished
         if not stable or screen.name == "unknown":
             return "wait", ""
