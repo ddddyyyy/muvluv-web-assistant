@@ -350,3 +350,20 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.app.log.toPlainText(), before)
         self.assertIsNone(self.app.monitor)
         self.app.task = None
+
+    def test_background_monitor_reuses_worker_and_switches_profile_once(self):
+        from types import SimpleNamespace
+        from muvluv_assistant import gui
+        worker = SimpleNamespace(send=Mock(), stopping=False)
+        try:
+            with patch.object(gui, "Worker", return_value=worker) as launch:
+                self.app.inspect_background()
+                self.app.inspect_background()
+                launch.assert_called_once()
+                self.assertEqual(launch.call_args.args[0][0], "monitor")
+                self.app.set_field("profile", str(Path(self.directory) / "other-profile"))
+                self.app.inspect_background()
+                self.app.inspect_background()
+                worker.send.assert_called_once_with("cancel")
+        finally:
+            self.app.monitor = None

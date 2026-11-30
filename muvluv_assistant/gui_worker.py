@@ -144,6 +144,8 @@ def serve(arguments: list[str]) -> int:
     try:
         if arguments[0] == "inspect":
             result = inspect_browser(arguments[1:], emit)
+        elif arguments[0] == "monitor":
+            result = monitor_browser(arguments[1:], emit, check_cancel)
         elif arguments[0] == "close-browser":
             result = close_browser(arguments[1:], emit)
         else:
@@ -187,6 +189,47 @@ def inspect_browser(arguments, emit):
         finally:
             browser.close()
     return 0
+
+
+def monitor_browser(arguments, emit, check_cancel, interval=3):
+    """Reuse one CDP client; reconnecting each tick leaves isolated worlds behind."""
+    from time import monotonic, sleep
+    from playwright.sync_api import sync_playwright, Error
+    from .browser import connect_assistant_browser, find_ready_game, CanvasUnavailable
+    from .__main__ import _matches_game_url
+
+    with sync_playwright() as playwright:
+        browser = connect_assistant_browser(playwright.chromium, Path(arguments[0]))
+        if browser is None:
+            return 1
+        heartbeat = None
+        try:
+            heartbeat = browser.new_browser_cdp_session()
+            while True:
+                check_cancel()
+                # Pump connection events even when the game page has crashed.
+                try:
+                    heartbeat.send("Target.getTargets")
+                except Error:
+                    return 1
+                pages = [page for context in browser.contexts for page in context.pages
+                         if _matches_game_url(page.url)]
+                try:
+                    ready = find_ready_game(pages) is not None
+                except (CanvasUnavailable, Error):
+                    ready = False
+                emit("browser_status", ready=ready)
+                deadline = monotonic() + interval
+                while monotonic() < deadline:
+                    check_cancel()
+                    sleep(min(.1, max(0, deadline - monotonic())))
+        finally:
+            if heartbeat is not None:
+                try:
+                    heartbeat.detach()
+                except Error:
+                    pass
+            browser.close()
 
 
 def close_browser(arguments, emit):

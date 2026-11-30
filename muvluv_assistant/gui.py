@@ -1037,11 +1037,17 @@ class AssistantApp(QMainWindow):
             self.error("检查失败", exc)
 
     def inspect_background(self):
-        if self.closing or self.monitor or not self.get("profile"):
+        if self.closing or not self.get("profile"):
+            return
+        current = str(Path(self.get("profile")).resolve()), self.get("browser")
+        if self.monitor:
+            if self.monitor_profile != current and not getattr(self.monitor, "stopping", False):
+                self.monitor.send("cancel")
+                self.monitor.stopping = True
             return
         try:
-            self.monitor_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
-            self.monitor = Worker(["inspect", self.get("profile")], self.queue, "monitor")
+            self.monitor_profile = current
+            self.monitor = Worker(["monitor", self.get("profile")], self.queue, "monitor")
         except OSError:
             self.browser_state.setText("●  状态检查暂不可用")
 
