@@ -63,7 +63,7 @@ def open_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
         raise ValueError("voice extension is missing; run git submodule update --init --recursive")
     try:
         context = chromium.launch_persistent_context(
-            profile, channel=browser, headless=False, viewport=VIEWPORT,
+            profile, channel=browser, headless=False, no_viewport=True,
             args=["--enable-unsafe-extension-debugging"],
             ignore_default_args=["--disable-extensions"],
         )

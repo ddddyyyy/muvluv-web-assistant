@@ -313,7 +313,7 @@ def _wait_for_open_game(context: BrowserContext, *, timeout: float = 45) -> Game
         if game := find_ready_game(game_pages):
             return game
         if monotonic() >= deadline:
-            raise CanvasNotReady("no visible game canvas; log in and open the game in the assistant browser")
+            raise CanvasNotReady("the game canvas is still loading or the game page is not open")
         # The sync Playwright API only dispatches pending frame events while
         # running its own event loop. Reading page.frames does not drive it.
         page = open_pages[0]
@@ -345,10 +345,13 @@ def open_browser(
             game = _wait_for_open_game(context)
         else:
             try:
-                game = _wait_for_open_game(context, timeout=15)
+                game = _wait_for_open_game(context)
             except CanvasNotReady as exc:
                 print(exc, file=sys.stderr)
-                if input("Press Enter when the game is visible, or q to quit: ").strip().lower() == "q":
+                answer = input(
+                    "Log in if prompted. Press Enter when the game is visible, or q to quit: "
+                )
+                if answer.strip().lower() == "q":
                     return 0
                 game = _wait_for_open_game(context)
         if args.command == "training":

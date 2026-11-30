@@ -79,6 +79,7 @@ class AssistantBrowserTests(unittest.TestCase):
             for repeat in (False, True):
                 with open_assistant_browser(playwright.chromium, profile, "chrome") as context:
                     page = context.pages[0]
+                    self.assertIsNone(page.viewport_size)
                     page.route(GAME_URL, lambda route: route.fulfill(
                         content_type="text/html", body="<p>Test game</p>"
                     ))
