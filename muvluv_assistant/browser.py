@@ -57,14 +57,32 @@ def _dedicated_profile(profile: Path) -> Path:
 
 @contextmanager
 def open_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
-    """Own a persistent browser window and load the bundled extension before opening the game."""
+    """Reuse the assistant window, or own a new persistent window."""
     profile = _dedicated_profile(profile)
+    endpoint_file = profile / "assistant-endpoint"
+    if endpoint_file.is_file():
+        endpoint = endpoint_file.read_text(encoding="utf-8").strip()
+        if not endpoint.startswith("ws://127.0.0.1:"):
+            raise ValueError(f"invalid assistant endpoint in {endpoint_file}")
+        try:
+            attached = chromium.connect_over_cdp(endpoint, timeout=5000)
+        except PlaywrightError:
+            endpoint_file.unlink(missing_ok=True)
+        else:
+            try:
+                if len(attached.contexts) != 1:
+                    raise ValueError("expected one assistant browser context")
+                yield attached.contexts[0]
+            finally:
+                attached.close()
+            return
     if not (VOICE_EXTENSION / "manifest.json").is_file():
         raise ValueError("voice extension is missing; run git submodule update --init --recursive")
     try:
         context = chromium.launch_persistent_context(
             profile, channel=browser, headless=False, no_viewport=True,
-            args=["--enable-unsafe-extension-debugging"],
+            args=["--enable-unsafe-extension-debugging", "--remote-debugging-port=0",
+                  "--remote-debugging-address=127.0.0.1"],
             ignore_default_args=["--disable-extensions"],
         )
     except PlaywrightError as exc:
@@ -80,9 +98,14 @@ def open_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
             ) from exc
         finally:
             session.detach()
+        port, path = (profile / "DevToolsActivePort").read_text(encoding="utf-8").splitlines()[:2]
+        endpoint_file.write_text(f"ws://127.0.0.1:{port}{path}", encoding="utf-8")
         yield context
     finally:
-        context.close()
+        try:
+            context.close()
+        finally:
+            endpoint_file.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)

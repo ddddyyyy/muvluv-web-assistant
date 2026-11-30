@@ -35,6 +35,7 @@ def positive_int(value: str) -> int:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="MuvLuv web assistant")
     commands = parser.add_subparsers(dest="command", required=True)
+    browser = commands.add_parser("browser", help="open the game for manual play and later task takeover")
     capture = commands.add_parser("capture", help="collect game frames without clicking")
     capture.add_argument("--out", type=Path, default=Path("artifacts/maze"))
     maze = commands.add_parser("maze", help="repeat the floor selected by the player")
@@ -51,7 +52,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     training.add_argument("--types", nargs="+", choices=TRAINING_TYPES, default=TRAINING_TYPES)
     training.add_argument("--templates", type=Path, default=DEFAULT_TEMPLATES)
     training.add_argument("--failure-image", type=Path, help="save the last frame if paused")
-    for command in (capture, maze, training):
+    for command in (browser, capture, maze, training):
         command.add_argument("--profile", type=Path, default=DEFAULT_PROFILE, help="assistant-only browser data directory")
         command.add_argument("--browser", choices=("chrome", "chromium"), default="chrome")
     crop = commands.add_parser("crop", help="extract a template from a normalized frame")
@@ -332,6 +333,17 @@ def open_browser(
         open_assistant_browser(playwright.chromium, args.profile, args.browser) as context,
     ):
         _find_or_open_game_page(context.pages, context.new_page)
+        if args.command == "browser":
+            print("Game window ready. Keep this command running for manual play and later task takeover.")
+            print("Run maze, training or capture in another terminal using the same --profile.")
+            while context.pages:
+                page = context.pages[0]
+                try:
+                    page.wait_for_timeout(500)
+                except Error:
+                    if not page.is_closed():
+                        raise
+            return 0
         if args.command == "capture":
             capture_frames(context, args.out)
             return 0
@@ -363,8 +375,6 @@ def open_browser(
                 game, vision, args.rounds, args.failure_image,
                 auto_enter=args.auto_enter, resume=args.resume, floor=args.floor,
             )
-        if context.pages and sys.stdin.isatty():
-            input("Inspect the game screen, then press Enter to close the assistant browser. ")
         return result
 
 
@@ -377,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("crop lies outside the normalized frame")
             write_png(args.output, read_image(args.source)[y:y + h, x:x + w])
             return 0
-        if args.command == "capture":
+        if args.command in ("browser", "capture"):
             return open_browser(args)
         if args.command == "check":
             vision = Vision.load(args.templates)

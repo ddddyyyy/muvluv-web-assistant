@@ -8,6 +8,23 @@
 
 克隆后在项目根目录运行 `git submodule update --init --recursive`。迷宫、模拟训练和截图命令会启动独立 Chrome，并在打开游戏前自动加载 `extension` 子模块里的剧情语音扩展。独立窗口默认使用 `.local/browser-profile/`，首次在该窗口登录，以后复用该目录保存的登录状态和扩展设置。用 `--profile` 指定其他专用目录。扩展测试可运行 `node --test extension/tests/extension.test.cjs`。
 
+## 手动游玩与脚本接手
+
+Windows 可双击 `open-game.cmd`。也可在仓库根目录运行：
+
+```powershell
+.\.venv\Scripts\python.exe -m muvluv_assistant browser
+```
+
+游戏窗口自动加载语音扩展，可以手动游玩。保持启动终端运行，需要脚本接手时，在另一个终端运行所需任务：
+
+```powershell
+.\.venv\Scripts\python.exe -m muvluv_assistant maze --rounds 2 --auto-enter
+.\.venv\Scripts\python.exe -m muvluv_assistant training --types smart cute
+```
+
+两个任务任选其一。任务复用同一专用窗口与当前页面，结束后可以继续手动玩。接管已经进行的迷宫用 `maze --rounds 2 --resume`，按提示确认画面后开始。自定义 `--profile` 时，游戏启动与任务使用相同路径。运行任务时让脚本操作游戏。关闭所有助手浏览器窗口，或在启动终端按 `Ctrl+C`，即可退出。
+
 ## 模拟训练
 
 在仓库根目录运行命令。脚本在独立窗口识别游戏画面后启动，首次登录或登录过期时按终端提示操作。可从主页、「クエスト」或「バトルシミュレート」列表开始。从训练关卡页或准备页重启时，脚本先回列表，再按指定顺序选择项目。

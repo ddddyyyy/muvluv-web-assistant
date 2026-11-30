@@ -97,5 +97,12 @@ class AssistantBrowserTests(unittest.TestCase):
                     page.goto("chrome://version/")
                     command_line = page.locator("#command_line").inner_text()
                     self.assertIn("--remote-debugging-pipe", command_line)
-                    self.assertNotIn("--remote-debugging-port", command_line)
+                    self.assertIn("--remote-debugging-port=0", command_line)
                     self.assertEqual(Path(page.locator("#profile_path").inner_text()).parent, profile.resolve())
+                    page.goto(GAME_URL)
+                    page.evaluate("window.takeoverProbe = 42")
+                    with open_assistant_browser(playwright.chromium, profile, "chrome") as reused:
+                        game = next(tab for tab in reused.pages if tab.url == GAME_URL)
+                        self.assertEqual(game.evaluate("window.takeoverProbe"), 42)
+                    self.assertFalse(page.is_closed())
+                    self.assertEqual(page.evaluate("window.takeoverProbe"), 42)
