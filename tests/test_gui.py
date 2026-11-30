@@ -7,12 +7,29 @@ import sys
 from threading import Thread
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from muvluv_assistant.gui_worker import task_lock
 
 
 class WorkerTests(unittest.TestCase):
+    def test_connection_inspection_waits_for_late_iframe_events(self):
+        from types import SimpleNamespace
+        from muvluv_assistant.browser import GAME_URL
+        from muvluv_assistant.gui_worker import inspect_browser
+        page = SimpleNamespace(url=GAME_URL, wait_for_timeout=Mock())
+        browser = SimpleNamespace(contexts=[SimpleNamespace(pages=[page])], close=Mock())
+        events = []
+        with (
+            patch("playwright.sync_api.sync_playwright"),
+            patch("muvluv_assistant.browser.connect_assistant_browser", return_value=browser),
+            patch("muvluv_assistant.browser.find_ready_game", side_effect=[None, object()]),
+        ):
+            self.assertEqual(inspect_browser(["profile"], lambda kind, **values: events.append((kind, values))), 0)
+        page.wait_for_timeout.assert_called_once_with(200)
+        self.assertIn(("browser_status", {"ready": True}), events)
+        browser.close.assert_called_once()
+
     def test_worker_initializes_native_libraries_with_input_pipe_open(self):
         with TemporaryDirectory() as directory:
             worker = subprocess.Popen(
@@ -153,3 +170,23 @@ class GuiTests(unittest.TestCase):
         with patch.object(gui, "Worker") as launch:
             self.app.close()
             launch.assert_not_called()
+
+    def test_background_status_refresh_preserves_task_and_log(self):
+        from types import SimpleNamespace
+        from pathlib import Path
+        worker = SimpleNamespace(role="monitor")
+        active = SimpleNamespace(role="task")
+        self.app.monitor = worker
+        self.app.monitor_profile = str(Path(self.app.get("profile")).resolve()), self.app.get("browser")
+        self.app.task = active
+        before = self.app.log.toPlainText()
+        self.app.queue.put((worker, {"type": "log", "text": "background check"}))
+        self.app.queue.put((worker, {"type": "browser_status", "ready": True}))
+        self.app.queue.put((worker, {"type": "finished", "code": 0, "cancelled": False}))
+        self.app.queue.put((worker, {"type": "exited", "code": 0}))
+        self.app.poll()
+        self.assertIn("已就绪", self.app.browser_state.text())
+        self.assertIs(self.app.task, active)
+        self.assertEqual(self.app.log.toPlainText(), before)
+        self.assertIsNone(self.app.monitor)
+        self.app.task = None

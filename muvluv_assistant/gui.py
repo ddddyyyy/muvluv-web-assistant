@@ -229,14 +229,20 @@ class AssistantApp(QMainWindow):
         self.host_profile = None
         self.pending = None
         self.prompt_worker = None
+        self.monitor = None
+        self.monitor_profile = None
         self.closing = False
         self.build()
         self.load()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(100)
+        self.monitor_timer = QTimer(self)
+        self.monitor_timer.setInterval(3000)
+        self.monitor_timer.timeout.connect(self.inspect_background)
         if auto_inspect:
-            QTimer.singleShot(0, self.inspect)
+            self.monitor_timer.start()
+            QTimer.singleShot(0, self.inspect_background)
 
     def build(self):
         shell = QWidget()
@@ -710,6 +716,20 @@ class AssistantApp(QMainWindow):
         except (ValueError, OSError) as exc:
             self.error("检查失败", exc)
 
+    def inspect_background(self):
+        if self.closing or self.monitor or not self.get("profile"):
+            return
+        try:
+            self.monitor_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
+            self.monitor = Worker(["inspect", self.get("profile")], self.queue, "monitor")
+        except OSError:
+            self.browser_state.setText("●  状态检查暂不可用")
+
+    def update_browser_status(self, ready):
+        self.host_ready = True
+        self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
+        self.browser_state.setText("●  游戏画布已就绪" if ready else "●  Chrome 已连接 · 等待游戏")
+
     def start_current(self):
         name = {"迷宫周回": "maze", "模拟训练": "training", "通用推图": "progress"}.get(self.current)
         if name:
@@ -808,14 +828,25 @@ class AssistantApp(QMainWindow):
             while True:
                 worker, event = self.queue.get_nowait()
                 kind = event.get("type")
+                if worker.role == "monitor":
+                    current = str(Path(self.get("profile")).resolve()), self.get("browser")
+                    if self.monitor_profile == current:
+                        if kind == "browser_status":
+                            self.update_browser_status(event["ready"])
+                        elif kind == "exited" and event["code"] != 0 and not self.closing:
+                            self.host_ready = False
+                            self.browser_state.setText("●  浏览器未连接")
+                    if kind == "exited":
+                        self.monitor = None
+                    continue
                 if kind == "log":
                     self.append_log(event["text"])
                     if worker.role == "task" and not self.prompt_worker:
                         self.detail.setText(event["text"][:160])
                 elif kind == "browser_status":
-                    self.host_ready = True
-                    self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
-                    self.browser_state.setText("●  游戏画布已就绪" if event["ready"] else "●  Chrome 已连接 · 等待游戏")
+                    self.update_browser_status(event["ready"])
+                    if worker is self.task:
+                        self.detail.setText("游戏画布已就绪" if event["ready"] else "等待游戏画布加载")
                 elif kind == "browser_ready":
                     self.host_ready = True
                     self.browser_state.setText("●  Chrome 已连接")
@@ -855,12 +886,12 @@ class AssistantApp(QMainWindow):
                         self.prompt_panel.hide()
         except Empty:
             pass
-        if self.closing and not self.task and not self.host:
+        if self.closing and not self.task and not self.host and not self.monitor:
             self.close()
 
     def closeEvent(self, event):
         if self.closing:
-            if self.task or self.host:
+            if self.task or self.host or self.monitor:
                 event.ignore()
             else:
                 self.timer.stop()
@@ -874,10 +905,13 @@ class AssistantApp(QMainWindow):
             event.ignore()
             return
         self.closing = True
+        self.monitor_timer.stop()
         self.stop()
         if self.host:
             self.host.send("cancel")
-        if self.task or self.host:
+        if self.monitor:
+            self.monitor.send("cancel")
+        if self.task or self.host or self.monitor:
             self.state.setText("正在退出")
             QTimer.singleShot(8000, self.force_close)
             event.ignore()
@@ -886,12 +920,13 @@ class AssistantApp(QMainWindow):
             event.accept()
 
     def force_close(self):
-        workers = [worker for worker in (self.task, self.host) if worker and worker.process.poll() is None]
+        workers = [worker for worker in (self.task, self.host, self.monitor) if worker and worker.process.poll() is None]
         if workers and self.confirm("进程仍在退出", "是否结束剩余的助手执行进程？"):
             for worker in workers:
                 worker.process.kill()
         elif workers:
             self.closing = False
+            self.monitor_timer.start()
 
 
 def main():

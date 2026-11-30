@@ -159,6 +159,7 @@ def serve(arguments: list[str]) -> int:
 
 
 def inspect_browser(arguments, emit):
+    from time import monotonic
     from playwright.sync_api import sync_playwright
     from .browser import connect_assistant_browser
     from .__main__ import _matches_game_url
@@ -170,8 +171,15 @@ def inspect_browser(arguments, emit):
             emit("log", text="未发现此专用目录的运行中浏览器，请点击「打开游戏」。")
             return 1
         try:
-            pages = [page for ctx in browser.contexts for page in ctx.pages if _matches_game_url(page.url)]
-            game = find_ready_game(pages)
+            deadline = monotonic() + 2
+            while True:
+                pages = [page for ctx in browser.contexts for page in ctx.pages if _matches_game_url(page.url)]
+                game = find_ready_game(pages)
+                if game is not None or not pages or monotonic() >= deadline:
+                    break
+                # CDP iframe attachment events arrive after connect_over_cdp
+                # returns. Pump Playwright's event loop before declaring loading.
+                pages[0].wait_for_timeout(200)
             emit("log", text="游戏画布已就绪。" if game else "浏览器已连接，请登录或等待游戏画布加载。")
             emit("browser_status", ready=game is not None)
         finally:
