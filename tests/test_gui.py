@@ -133,6 +133,43 @@ class GuiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.app.command("maze")
 
+    def test_scheme_switch_preserves_all_functions_and_global_browser(self):
+        from muvluv_assistant import gui
+        self.app.set_field("rounds", "7")
+        self.app.show_page("模拟训练")
+        self.app.orders["training"].restore({"selected": ["smart"]})
+        with patch.object(gui.QInputDialog, "getText", return_value=("活动方案", True)):
+            self.app.new_scheme()
+        self.app.set_field("rounds", "3")
+        self.app.set_field("profile", "shared-browser")
+        self.app.open_scheme("默认方案")
+        self.assertEqual(self.app.get("rounds"), "7")
+        self.assertEqual(self.app.orders["training"].snapshot()["selected"], ["smart"])
+        self.assertEqual(self.app.get("profile"), "shared-browser")
+        self.app.open_scheme("活动方案")
+        self.assertEqual(self.app.get("rounds"), "3")
+        self.assertTrue(self.app.save())
+        self.app.close_scheme(self.app.scheme_tabs.currentIndex())
+        self.assertIn("活动方案", self.app.presets)
+        self.app.open_scheme("活动方案")
+        self.assertEqual(self.app.get("rounds"), "3")
+        self.app.load()
+        self.assertEqual(self.app.scheme_name, "活动方案")
+        self.assertEqual(self.app.get("rounds"), "3")
+
+    def test_failed_save_keeps_unsaved_scheme_identity(self):
+        self.app.set_field("scheme_title", "改名")
+        with patch.object(Path, "replace", side_effect=OSError("disk unavailable")), patch.object(self.app, "error"):
+            self.assertFalse(self.app.save())
+        self.assertEqual(self.app.scheme_name, "默认方案")
+        self.assertNotIn("改名", self.app.presets)
+
+    def test_named_purchase_plan_generates_order_and_has_real_icons(self):
+        self.app.set_field("daily_ii_mode", "Smart 优先")
+        args = self.app.command("maze")
+        self.assertEqual(args[args.index("--daily-ii-priority") + 1], "smart")
+        self.assertFalse(self.app.orders["daily_ii"].listbox.item(0).icon().isNull())
+
     def test_all_pages_and_diagnostic_commands(self):
         from muvluv_assistant.gui import TASKS
         for name in TASKS:

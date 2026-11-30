@@ -8,18 +8,20 @@ import subprocess
 import sys
 from threading import Thread
 
-from PySide6.QtCore import Qt, QTimer, QRect, Signal
-from PySide6.QtGui import QPixmap, QPainter, QPen
+from PySide6.QtCore import Qt, QTimer, QRect, Signal, QSize
+from PySide6.QtGui import QPixmap, QPainter, QPen, QIcon
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QLineEdit,
     QComboBox, QVBoxLayout, QHBoxLayout, QScrollArea,
-    QListWidget, QListWidgetItem, QAbstractItemView, QPlainTextEdit, QFileDialog, QSizePolicy,
-    QMessageBox, QInputDialog, QTabWidget, QDialog, QToolButton,
+    QListWidget, QListWidgetItem, QListView, QAbstractItemView, QPlainTextEdit, QFileDialog, QSizePolicy,
+    QMessageBox, QInputDialog, QTabWidget, QTabBar, QDialog, QToolButton, QMenu,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / ".local/gui.json"
 TASKS = ("迷宫周回", "模拟训练", "通用推图", "诊断工具", "设置")
+PAGES = ("方案信息", *TASKS[:3], "运行", "日志", *TASKS[3:])
+GLOBAL_FIELDS = {"profile", "browser", "failure_enabled", "failure_dir"}
 MATERIALS = ("aggressive", "smart", "shy", "cute", "comical", "clever")
 TYPES = ("all", "aggressive", "smart", "shy", "cute")
 LABELS = {"all": "全属性", "aggressive": "Aggressive", "smart": "Smart", "shy": "Shy",
@@ -29,7 +31,7 @@ STYLES = """
 QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #202b3c; background: white; }
 QMainWindow { background: white; }
 QFrame#header { border-bottom: 1px solid #d7dfec; }
-QWidget#sidebar { background: #edf2f8; border-right: 1px solid #e5eaf2; }
+QWidget#sidebar { background: #f4f6f8; border-right: 1px solid #e5eaf2; }
 QLabel { background: transparent; }
 QLabel#brand { font-size: 14px; font-weight: 600; }
 QLabel#title { font-size: 23px; font-weight: 700; }
@@ -38,28 +40,28 @@ QLabel#muted { color: #5a6c85; }
 QLabel#connection { color: #4e6380; font-size: 13px; }
 QPushButton { min-height: 36px; padding: 0 14px; border: 1px solid #d8dfeb;
               border-radius: 6px; background: white; }
-QPushButton:hover { background: #f3f2fc; border-color: #bcb4ed; }
-QPushButton:pressed { background: #e9e5fb; }
-QPushButton:focus { border-color: #7663d4; }
+QPushButton:hover { background: #f0f6fa; border-color: #b4cede; }
+QPushButton:pressed { background: #e1edf6; }
+QPushButton:focus { border-color: #1468a0; }
 QPushButton:disabled { color: #97a1b0; border-color: #e4e9f1; background: #fafbfe; }
-QPushButton[primary="true"] { background: #5040aa; border-color: #5040aa; color: white; font-weight: 500; }
-QPushButton[primary="true"]:hover { background: #443594; }
-QPushButton[primary="true"]:disabled { background: #c8c2e5; border-color: #c8c2e5; }
+QPushButton[primary="true"] { background: #1468a0; border-color: #1468a0; color: white; font-weight: 500; }
+QPushButton[primary="true"]:hover { background: #10577f; }
+QPushButton[primary="true"]:disabled { background: #c2d7e5; border-color: #c2d7e5; }
 QPushButton[nav="true"] { text-align: left; border: 0; border-radius: 6px;
                          background: transparent; color: #20314b; padding: 0 12px; }
 QPushButton[nav="true"]:hover { background: #e5e9f5; }
-QPushButton[nav="true"]:checked { background: #ded8ff; color: #3a287f; }
+QPushButton[nav="true"]:checked { background: #e1edf6; color: #125e91; }
 QPushButton[quiet="true"] { border: 0; color: #5c6780; padding: 0 8px; }
 QLineEdit, QComboBox { min-height: 36px; border: 1px solid #d4ddec;
-                       border-radius: 6px; padding: 0 10px; background: white; selection-background-color: #ded8ff; }
-QLineEdit:focus, QComboBox:focus { border-color: #8170ca; }
+                       border-radius: 6px; padding: 0 10px; background: white; selection-background-color: #e1edf6; }
+QLineEdit:focus, QComboBox:focus { border-color: #1468a0; }
 QComboBox::drop-down { border: 0; width: 24px; }
 QComboBox::down-arrow { image: url("$CHEVRON"); width: 10px; height: 6px; }
-QComboBox QAbstractItemView { background: white; selection-background-color: #ded8ff; selection-color: #302456; }
+QComboBox QAbstractItemView { background: white; selection-background-color: #e1edf6; selection-color: #125e91; }
 QListWidget, QPlainTextEdit { border: 1px solid #e0e6f0; border-radius: 6px;
-                            background: white; padding: 6px; selection-background-color: #ded8ff; }
+                            background: white; padding: 6px; selection-background-color: #e1edf6; }
 QListWidget::item { min-height: 26px; padding: 0 6px; border-radius: 3px; }
-QListWidget::item:selected { background: #e5dfff; color: #382779; }
+QListWidget::item:selected { background: #e1edf6; color: #125e91; }
 QToolButton { border: 0; min-height: 28px; text-align: left; }
 QFrame#runtime { border-top: 1px solid #d6dfec; }
 QScrollArea { border: 0; }
@@ -69,7 +71,7 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 QTabWidget::pane { border: 0; border-top: 1px solid #dce3ef; }
 QTabBar::tab { padding: 8px 14px; color: #5a6c85; border-bottom: 2px solid transparent; }
-QTabBar::tab:selected { color: #5040aa; border-bottom: 2px solid #6550bb; }
+QTabBar::tab:selected { color: #1468a0; border-bottom: 2px solid #1468a0; }
 """.replace("$CHEVRON", (Path(__file__).parent / "assets/gui/chevron.svg").as_posix())
 
 
@@ -168,6 +170,10 @@ class OrderedOptions(QWidget):
         self.listbox.clear()
         for value in order:
             item = QListWidgetItem(LABELS[value], self.listbox)
+            report = self.property("report")
+            if report:
+                item.setIcon(QIcon(str(Path(__file__).parent / f"assets/skill-reports/{report}/{value}.png")))
+                self.listbox.setIconSize(QSize(38, 44))
             item.setData(Qt.ItemDataRole.UserRole, value)
             item.setSelected(value in state.get("selected", []))
 
@@ -229,6 +235,9 @@ class AssistantApp(QMainWindow):
         self.fields = {}
         self.orders = {}
         self.presets = {}
+        self.scheme_drafts = {}
+        self.scheme_name = "默认方案"
+        self.restoring = True
         self.task = self.host = None
         self.host_ready = False
         self.host_profile = None
@@ -238,7 +247,11 @@ class AssistantApp(QMainWindow):
         self.monitor_profile = None
         self.closing = False
         self.build()
+        self.default_scheme = self.scheme_snapshot()
         self.load()
+        self.restoring = False
+        self.connect_changes()
+        self.refresh_presets()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(100)
@@ -262,7 +275,14 @@ class AssistantApp(QMainWindow):
         header_layout.addStretch()
         self.browser_state = label("●  浏览器未检查", "connection")
         header_layout.addWidget(self.browser_state)
+        self.save_state = label("已保存", "muted")
+        header_layout.addWidget(self.save_state)
+        self.save_button = button("保存修改", self.save)
+        header_layout.addWidget(self.save_button)
+        self.primary_button = button("运行迷宫周回", self.toggle_run, True)
+        header_layout.addWidget(self.primary_button)
         outer.addWidget(header)
+        self.build_presets(outer)
         body = QHBoxLayout()
         body.setSpacing(0)
         outer.addLayout(body, 1)
@@ -271,7 +291,7 @@ class AssistantApp(QMainWindow):
         sidebar.setFixedWidth(144)
         nav = column(sidebar, 12, 4)
         self.nav_buttons = {}
-        for name in TASKS:
+        for name in PAGES:
             item = button(name, lambda checked=False, key=name: self.show_page(key))
             item.setProperty("nav", True)
             item.setCheckable(True)
@@ -284,7 +304,7 @@ class AssistantApp(QMainWindow):
         right = QWidget()
         right_layout = column(right, spacing=0)
         body.addWidget(right, 1)
-        scroll = QScrollArea()
+        scroll = self.scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         form = QWidget()
         self.form_layout = column(form, 24, 16)
@@ -292,13 +312,12 @@ class AssistantApp(QMainWindow):
         self.subtitle = label("使用游戏当前区域和阵容", "muted")
         self.form_layout.addWidget(self.heading)
         self.form_layout.addWidget(self.subtitle)
-        self.build_presets()
         self.stack = QWidget()
         self.stack_layout = column(self.stack, spacing=0)
         self.form_layout.addWidget(self.stack)
         self.pages = {}
         self.page_layouts = {}
-        for name in TASKS:
+        for name in PAGES:
             page = QWidget()
             self.pages[name] = page
             self.page_layouts[name] = column(page)
@@ -307,29 +326,38 @@ class AssistantApp(QMainWindow):
         self.build_tasks()
         self.build_diagnostics()
         self.build_settings()
-        self.primary_button = button("开始迷宫周回", self.start_current, True)
-        self.form_layout.addWidget(self.primary_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.page_layouts["方案信息"].addWidget(self.field("scheme_title", "方案名称", "默认方案"))
+        self.page_layouts["方案信息"].addWidget(self.field("scheme_note", "备注"))
         self.form_layout.addStretch()
         scroll.setWidget(form)
         right_layout.addWidget(scroll, 1)
-        self.build_runtime(right_layout)
+        self.build_runtime(self.page_layouts["运行"])
+        logs = self.page_layouts["日志"]
+        actions = QHBoxLayout()
+        actions.addWidget(button("复制日志", self.copy_log))
+        actions.addWidget(button("清空日志", self.log.clear))
+        actions.addStretch()
+        logs.addLayout(actions)
+        logs.addWidget(self.log, 1)
+        self.active_function = TASKS[0]
         self.current = TASKS[0]
         self.show_page(self.current)
 
-    def build_presets(self):
+    def build_presets(self, parent):
         self.preset_panel = QWidget()
-        layout = column(self.preset_panel, spacing=8)
-        layout.addWidget(label("配置预设"))
-        row = QHBoxLayout()
+        row = QHBoxLayout(self.preset_panel)
+        row.setContentsMargins(20, 8, 20, 8)
         row.setSpacing(8)
-        self.preset_box = QComboBox()
-        self.preset_box.addItem("当前配置")
-        self.preset_box.currentTextChanged.connect(self.load_preset)
-        row.addWidget(self.preset_box, 1)
-        row.addWidget(button("保存预设", self.save_preset))
-        row.addWidget(button("删除", self.delete_preset, quiet=True))
-        layout.addLayout(row)
-        self.form_layout.addWidget(self.preset_panel)
+        self.scheme_tabs = QTabBar()
+        self.scheme_tabs.setExpanding(False)
+        self.scheme_tabs.setTabsClosable(True)
+        self.scheme_tabs.setUsesScrollButtons(True)
+        self.scheme_tabs.currentChanged.connect(self.switch_scheme)
+        self.scheme_tabs.tabCloseRequested.connect(self.close_scheme)
+        row.addWidget(self.scheme_tabs, 1)
+        row.addWidget(button("＋ 新方案", self.new_scheme))
+        row.addWidget(button("全部方案", self.choose_scheme, quiet=True))
+        parent.addWidget(self.preset_panel)
 
     def field(self, name, text, default="", choices=None, browse=None):
         box = QWidget()
@@ -379,15 +407,39 @@ class AssistantApp(QMainWindow):
         row.addWidget(self.field("rounds", "周回次数", "2"), 1)
         row.addWidget(self.field("mode", "启动方式", "自动进入", ("自动进入", "手动准备", "接管当前探索")), 1)
         maze.addLayout(row)
-        advanced = self.advanced(maze, "Daily 采购与高级设置")
-        advanced.addWidget(self.field("floor", "核对区域（可选）"))
-        advanced.addWidget(self.field("maze_templates", "模板清单（空为自动发现）", browse="file"))
-        for report in ("i", "ii"):
-            advanced.addWidget(self.field(f"daily_{report}_mode", f"技能报告 {report.upper()} 优先级",
-                                          "使用模板设置", ("使用模板设置", "自定义")))
+        tabs = QTabWidget()
+        maze.addWidget(tabs)
+        shop = QWidget()
+        advanced = column(shop, 20)
+        tabs.addTab(shop, "结算采购")
+        advanced.addWidget(label("报告 II 先采购，再采购报告 I。按优先级购买到不可用后检查下一类。", "muted"))
+        reports = QTabWidget()
+        advanced.addWidget(reports)
+        for report in ("ii", "i"):
+            report_page = QWidget()
+            report_layout = column(report_page, 12)
+            reports.addTab(report_page, f"技能报告 {report.upper()}")
+            report_layout.addWidget(self.field(f"daily_{report}_mode", "采购方案",
+                                          "使用模板设置", ("使用模板设置", "按游戏页面顺序", "Smart 优先", "Cute 优先", "自定义")))
             picker = OrderedOptions(MATERIALS, MATERIALS)
+            picker.setProperty("report", report)
+            picker.listbox.setViewMode(QListView.ViewMode.IconMode)
+            picker.listbox.setResizeMode(QListView.ResizeMode.Adjust)
+            picker.listbox.setMovement(QListView.Movement.Static)
+            picker.listbox.setGridSize(QSize(116, 98))
+            picker.listbox.setSpacing(6)
+            picker.listbox.setMinimumHeight(240)
+            picker.listbox.setMaximumHeight(340)
+            picker.restore(picker.snapshot())
             self.orders[f"daily_{report}"] = picker
-            advanced.addWidget(picker)
+            report_layout.addWidget(label("自定义时选中要优先采购的类型，可用上移、下移调整顺序。其他类型随后按页面顺序检查。", "muted"))
+            report_layout.addWidget(picker)
+        options = QWidget()
+        tabs.addTab(options, "高级设置")
+        advanced = column(options, 20)
+        advanced.addWidget(self.field("floor", "限定迷宫区域（留空沿用当前区域）"))
+        advanced.addWidget(label("自动进入或接管时确认区域编号。手动准备模式请留空。", "muted"))
+        advanced.addWidget(self.field("maze_templates", "画面识别模板清单（留空自动发现）", browse="file"))
         training = self.page_layouts["模拟训练"]
         training.addWidget(label("选择属性并调整执行顺序。按 Ctrl 可多选或取消选择。", "muted"))
         self.orders["training"] = OrderedOptions(TYPES, TYPES)
@@ -476,15 +528,14 @@ class AssistantApp(QMainWindow):
         self.prompt_panel.hide()
         self.stop_button = button("停止任务", self.stop)
         self.stop_button.setEnabled(False)
-        layout.addWidget(self.stop_button)
-        layout.addWidget(label("最近事件", "section"))
+        self.stop_button.hide()
+
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(1500)
-        self.log.setFixedHeight(90)
+        self.log.setMinimumHeight(320)
         self.log.setPlainText("等待启动")
         self.log.setStyleSheet("QPlainTextEdit { color: #5a6c85; font-size: 13px; }")
-        layout.addWidget(self.log)
         parent.addWidget(panel)
 
     def show_page(self, name):
@@ -492,16 +543,18 @@ class AssistantApp(QMainWindow):
         self.heading.setText(name)
         descriptions = {"迷宫周回": "使用游戏当前区域和阵容", "模拟训练": "按选定顺序挑战各属性项目",
                         "通用推图": "推进当前主线或活动", "诊断工具": "采集画布、裁剪模板与检查识别",
-                        "设置": "浏览器、诊断与扩展"}
+                        "设置": "浏览器、诊断与扩展", "方案信息": "每个方案保存各功能的详细设置",
+                        "运行": "本次任务与需要你操作的提示", "日志": "任务输出与停止原因"}
         self.subtitle.setText(descriptions[name])
         for key, page in self.pages.items():
             page.setVisible(key == name)
         for key, item in self.nav_buttons.items():
             item.setChecked(key == name)
-        self.preset_panel.setVisible(name in TASKS[:3])
-        self.primary_button.setVisible(name in TASKS[:3])
-        self.primary_button.setText(f"开始{name}")
-        self.primary_button.setEnabled(not (self.task or self.pending))
+        if name in TASKS[:3]:
+            self.active_function = name
+        self.primary_button.setText("停止任务" if self.task or self.pending else f"运行{self.active_function}")
+        self.primary_button.setEnabled(True)
+        self.scroll.verticalScrollBar().setValue(0)
 
     def get(self, name):
         widget = self.fields[name]
@@ -536,56 +589,142 @@ class AssistantApp(QMainWindow):
                 if data.get("version") != 1 or not isinstance(data.get("presets", {}), dict):
                     raise ValueError("配置版本或预设格式无效")
                 self.presets = data.get("presets", {})
+                self.scheme_drafts = data.get("drafts", {})
+                self.restoring = True
                 self.restore(data.get("current", {}))
+                self.scheme_name = data.get("active_scheme", "默认方案")
+                self.set_field("scheme_title", self.scheme_name)
                 self.refresh_presets()
+                self.restoring = False
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             self.append_log(f"配置读取失败，使用默认值：{exc}")
 
     def save(self):
         try:
+            name = self.get("scheme_title") or self.scheme_name
+            if name != self.scheme_name and name in self.presets:
+                raise OSError("方案名称已存在")
+            presets = {k: v for k, v in self.presets.items() if k != self.scheme_name}
+            presets[name] = self.scheme_snapshot()
+            drafts = {k: v for k, v in self.scheme_drafts.items() if k != self.scheme_name}
             CONFIG.parent.mkdir(parents=True, exist_ok=True)
             temporary = CONFIG.with_suffix(".tmp")
-            temporary.write_text(json.dumps({"version": 1, "current": self.snapshot(), "presets": self.presets},
+            temporary.write_text(json.dumps({"version": 1, "current": self.snapshot(), "presets": presets,
+                                            "active_scheme": name, "drafts": drafts},
                                             ensure_ascii=False, indent=2), encoding="utf-8")
             temporary.replace(CONFIG)
+            self.presets, self.scheme_drafts, self.scheme_name = presets, drafts, name
+            index = self.scheme_tabs.currentIndex()
+            if index >= 0:
+                self.scheme_tabs.setTabText(index, name)
+                self.scheme_tabs.setTabData(index, name)
+            self.save_state.setText("已保存")
             return True
         except OSError as exc:
             self.error("保存配置失败", exc)
             return False
 
+    def connect_changes(self):
+        for widget in self.fields.values():
+            signal = widget.currentTextChanged if isinstance(widget, QComboBox) else widget.textChanged
+            signal.connect(self.mark_changed)
+        for picker in self.orders.values():
+            picker.listbox.itemSelectionChanged.connect(self.mark_changed)
+            picker.listbox.model().rowsInserted.connect(self.mark_changed)
+        self.check_images.textChanged.connect(self.mark_changed)
+
+    def mark_changed(self, *args):
+        if self.restoring:
+            return
+        self.save_state.setText("有未保存的修改")
+        index = self.scheme_tabs.currentIndex()
+        if index >= 0:
+            self.scheme_tabs.setTabText(index, self.scheme_name + " ●")
+
+    def scheme_snapshot(self):
+        data = self.snapshot()
+        data["fields"] = {k: v for k, v in data["fields"].items() if k not in GLOBAL_FIELDS}
+        return data
+
     def refresh_presets(self):
-        self.preset_box.blockSignals(True)
-        self.preset_box.clear()
-        self.preset_box.addItems(["当前配置", *self.presets])
-        self.preset_box.blockSignals(False)
+        if self.scheme_name not in self.presets:
+            self.presets[self.scheme_name] = self.scheme_snapshot()
+        self.scheme_tabs.blockSignals(True)
+        if self.scheme_tabs.count() == 0:
+            for name in self.presets:
+                self.scheme_tabs.addTab(name)
+                self.scheme_tabs.setTabData(self.scheme_tabs.count() - 1, name)
+        for index in range(self.scheme_tabs.count()):
+            if self.scheme_tabs.tabData(index) == self.scheme_name:
+                self.scheme_tabs.setCurrentIndex(index)
+        self.scheme_tabs.blockSignals(False)
 
-    def save_preset(self):
-        name, accepted = QInputDialog.getText(self, "保存预设", "预设名称")
-        if accepted and name.strip():
-            name = name.strip()
-            if name == "当前配置":
-                self.error("无法保存", "请使用其他预设名称")
-                return
-            if name in self.presets and not self.confirm("覆盖预设", f"覆盖「{name}」？"):
-                return
-            self.presets[name] = self.snapshot()
-            self.refresh_presets()
-            self.preset_box.blockSignals(True)
-            self.preset_box.setCurrentText(name)
-            self.preset_box.blockSignals(False)
-            self.save()
+    def switch_scheme(self, index):
+        if index < 0 or self.restoring:
+            return
+        name = self.scheme_tabs.tabData(index)
+        if name == self.scheme_name:
+            return
+        self.scheme_drafts[self.scheme_name] = self.scheme_snapshot()
+        self.scheme_name = name
+        self.restoring = True
+        data = self.scheme_drafts.get(name, self.presets[name])
+        fields = {**self.default_scheme["fields"], **data.get("fields", {})}
+        fields = {k: v for k, v in fields.items() if k not in GLOBAL_FIELDS}
+        self.restore({**self.default_scheme, **data, "fields": fields})
+        if "scheme_title" not in data.get("fields", {}):
+            self.set_field("scheme_title", name)
+        self.restoring = False
+        self.save_state.setText("有未保存的修改" if name in self.scheme_drafts else "已保存")
 
-    def load_preset(self, name):
+    def new_scheme(self):
+        name, accepted = QInputDialog.getText(self, "新建方案", "方案名称")
+        name = name.strip()
+        if not accepted or not name:
+            return
         if name in self.presets:
-            self.restore(self.presets[name])
-            self.save()
+            self.error("名称已存在", "请使用其他方案名称，或从全部方案打开。")
+            return
+        data = self.scheme_snapshot()
+        data["fields"]["scheme_title"] = name
+        data["fields"]["scheme_note"] = ""
+        data["page"] = "方案信息"
+        self.presets[name] = data
+        self.open_scheme(name)
+        self.save()
 
-    def delete_preset(self):
-        name = self.preset_box.currentText()
-        if name in self.presets and self.confirm("删除预设", f"删除「{name}」？"):
-            del self.presets[name]
-            self.refresh_presets()
-            self.save()
+    def open_scheme(self, name):
+        for index in range(self.scheme_tabs.count()):
+            if self.scheme_tabs.tabData(index) == name:
+                self.scheme_tabs.setCurrentIndex(index)
+                return
+        self.scheme_tabs.blockSignals(True)
+        index = self.scheme_tabs.addTab(name)
+        self.scheme_tabs.setTabData(index, name)
+        self.scheme_tabs.blockSignals(False)
+        self.scheme_tabs.setCurrentIndex(index)
+        self.switch_scheme(index)
+
+    def choose_scheme(self):
+        menu = QMenu(self)
+        for name in self.presets:
+            menu.addAction(name, lambda key=name: self.open_scheme(key))
+        menu.exec(self.preset_panel.mapToGlobal(self.preset_panel.rect().bottomRight()))
+
+    def close_scheme(self, index):
+        if self.task or self.pending:
+            return
+        if self.scheme_tabs.count() == 1:
+            self.save_state.setText("至少保留一个方案，可从全部方案切换")
+            return
+        self.scheme_drafts[self.scheme_name] = self.scheme_snapshot()
+        self.scheme_tabs.removeTab(index)
+
+    def toggle_run(self):
+        if self.task or self.pending:
+            self.stop()
+        else:
+            self.start_current()
 
     def browse(self, name, kind):
         if kind == "directory":
@@ -656,8 +795,12 @@ class AssistantApp(QMainWindow):
                     raise ValueError("核对区域用于自动进入或接管模式")
                 args += ["--floor", self.get("floor")]
             for report in ("i", "ii"):
-                if self.get(f"daily_{report}_mode") == "自定义":
-                    values = self.orders[f"daily_{report}"].snapshot()["selected"]
+                plan = self.get(f"daily_{report}_mode")
+                if plan != "使用模板设置":
+                    values = self.orders[f"daily_{report}"].snapshot()["selected"] if plan == "自定义" else list(MATERIALS)
+                    first = {"Smart 优先": "smart", "Cute 优先": "cute"}.get(plan)
+                    if first:
+                        values = [first, *[value for value in values if value != first]]
                     if not values:
                         raise ValueError("自定义采购优先级至少选择一种类型")
                     args += [f"--daily-{report}-priority", *values]
@@ -738,7 +881,7 @@ class AssistantApp(QMainWindow):
         self.browser_state.setText("●  游戏画布已就绪" if ready else "●  Chrome 已连接 · 等待游戏")
 
     def start_current(self):
-        name = {"迷宫周回": "maze", "模拟训练": "training", "通用推图": "progress"}.get(self.current)
+        name = {"迷宫周回": "maze", "模拟训练": "training", "通用推图": "progress"}.get(self.active_function)
         if name:
             self.start(name)
 
@@ -774,7 +917,9 @@ class AssistantApp(QMainWindow):
             self.error("启动失败", exc)
 
     def set_busy(self, busy):
-        self.primary_button.setEnabled(not busy)
+        self.primary_button.setText("停止任务" if busy else f"运行{self.active_function}")
+        self.scheme_tabs.setEnabled(not busy)
+        self.preset_panel.setEnabled(not busy)
         self.stop_button.setEnabled(busy)
 
     def stop(self):
@@ -826,6 +971,7 @@ class AssistantApp(QMainWindow):
         self.prompt_label.setText(description)
         self.continue_button.setText("拍摄一帧" if capture else "已准备，继续")
         self.end_capture.setVisible(capture)
+        self.show_page("运行")
         self.prompt_panel.show()
         self.state.setText("等待操作")
         self.detail.setText("完成准备后继续")
