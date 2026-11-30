@@ -12,7 +12,7 @@ python -m muvluv_assistant capture
 python -m muvluv_assistant maze --rounds 2
 ```
 
-截图和所有迷宫模式都会打开独立 Chrome，使用 `.local/browser-profile/`，并自动加载剧情语音扩展。首次需在独立窗口登录，之后使用同一目录复用会话。可用 `--profile` 指定其他专用目录，或安装 Playwright Chromium 后传入 `--browser chromium`。切换浏览器时建议使用各自的专用目录。运行时按 `Ctrl+C` 取消。正常完成或脚本暂停后，交互终端会保留窗口供检查，按 Enter 关闭。
+截图和所有迷宫模式都会连接或打开专用 Chrome，使用 `.local/browser-profile/`，并自动加载剧情语音扩展。首次需在独立窗口登录，之后使用同一目录复用会话。可用 `--profile` 指定其他专用目录，或安装 Playwright Chromium 后传入 `--browser chromium`。运行时按 `Ctrl+C` 取消任务，浏览器继续保留。GUI 或终端退出后也可再次接手同一窗口。关闭浏览器使用 Chrome 窗口关闭按钮，或 GUI 设置中的「关闭助手浏览器」。
 
 `maze` 默认使用 `.local/maze-templates/manifest.toml`。通用配置用页面标题和可操作按钮确认入口、准备及结算，无需识别区域号。如果只有旧的分区配置，脚本会从 `area-*.toml` 中发现可用配置。`--templates` 可覆盖默认发现。需要诊断时可指定 `--failure-image artifacts/maze-paused.png`，截图文件不会覆盖已有文件。
 

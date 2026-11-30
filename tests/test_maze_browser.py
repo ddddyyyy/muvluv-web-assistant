@@ -7,6 +7,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from muvluv_assistant.browser import (
     CANVAS_HOST, GAME_URL, VIEWPORT, CanvasUnavailable, GameBrowser, open_assistant_browser,
+    _launch_assistant_browser,
 )
 from muvluv_assistant.vision import HEIGHT, WIDTH
 
@@ -77,7 +78,7 @@ class AssistantBrowserTests(unittest.TestCase):
         with TemporaryDirectory() as directory, sync_playwright() as playwright:
             profile = Path(directory) / "game profile"
             for repeat in (False, True):
-                with open_assistant_browser(playwright.chromium, profile, "chrome") as context:
+                with _launch_assistant_browser(playwright.chromium, profile, "chrome") as context:
                     page = context.pages[0]
                     self.assertIsNone(page.viewport_size)
                     page.route(GAME_URL, lambda route: route.fulfill(

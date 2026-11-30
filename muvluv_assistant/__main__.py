@@ -338,15 +338,8 @@ def open_browser(
     ):
         _find_or_open_game_page(context.pages, context.new_page)
         if args.command == "browser":
-            print("Game window ready. Keep this command running for manual play and later task takeover.")
-            print("Run maze, training or capture in another terminal using the same --profile.")
-            while context.pages:
-                page = context.pages[0]
-                try:
-                    page.wait_for_timeout(500)
-                except Error:
-                    if not page.is_closed():
-                        raise
+            print("Game window ready. The browser remains open after this command exits.")
+            print("Run maze, training or capture using the same --profile to take over this window.")
             return 0
         if args.command == "capture":
             capture_frames(context, args.out)

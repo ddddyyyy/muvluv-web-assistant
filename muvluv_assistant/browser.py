@@ -7,6 +7,8 @@ import math
 import os
 from pathlib import Path
 import sys
+import subprocess
+from time import monotonic, sleep
 from urllib.parse import urlsplit
 
 import cv2
@@ -57,25 +59,65 @@ def _dedicated_profile(profile: Path) -> Path:
 
 @contextmanager
 def open_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
-    """Reuse the assistant window, or own a new persistent window."""
+    """Attach a client to a persistent, independently hosted Chrome."""
     profile = _dedicated_profile(profile)
+    attached = connect_assistant_browser(chromium, profile)
+    if attached is None:
+        profile.mkdir(parents=True, exist_ok=True)
+        executable = Path(sys.executable)
+        if executable.name.casefold() == "pythonw.exe":
+            executable = executable.with_name("python.exe")
+        with (profile / "assistant-browser.log").open("ab") as log:
+            process = subprocess.Popen(
+                [str(executable), "-m", "muvluv_assistant.browser_host", str(profile), browser],
+                cwd=Path(__file__).resolve().parents[1], stdin=subprocess.DEVNULL,
+                stdout=log, stderr=log, close_fds=True,
+                creationflags=(subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else 0,
+                start_new_session=os.name != "nt",
+            )
+        deadline = monotonic() + 30
+        while attached is None:
+            attached = connect_assistant_browser(chromium, profile)
+            if attached is not None:
+                break
+            if monotonic() >= deadline or process.poll() not in (None, 0):
+                raise ValueError(f"assistant browser could not start; see {profile / 'assistant-browser.log'}")
+            sleep(.2)
+    try:
+        if len(attached.contexts) != 1:
+            raise ValueError("expected one assistant browser context")
+        yield attached.contexts[0]
+    finally:
+        attached.close()
+
+
+def connect_assistant_browser(chromium: BrowserType, profile: Path):
+    """Discover only the selected dedicated profile, including older launchers."""
+    profile = _dedicated_profile(profile)
+    endpoints = []
     endpoint_file = profile / "assistant-endpoint"
     if endpoint_file.is_file():
         endpoint = endpoint_file.read_text(encoding="utf-8").strip()
         if not endpoint.startswith("ws://127.0.0.1:"):
             raise ValueError(f"invalid assistant endpoint in {endpoint_file}")
+        endpoints.append(endpoint)
+    port_file = profile / "DevToolsActivePort"
+    if port_file.is_file():
+        lines = port_file.read_text(encoding="utf-8").splitlines()
+        if len(lines) >= 2 and lines[0].isdigit() and lines[1].startswith("/devtools/browser/"):
+            endpoints.append(f"ws://127.0.0.1:{lines[0]}{lines[1]}")
+    for endpoint in dict.fromkeys(endpoints):
         try:
-            attached = chromium.connect_over_cdp(endpoint, timeout=5000)
+            return chromium.connect_over_cdp(endpoint, timeout=3000)
         except PlaywrightError:
-            endpoint_file.unlink(missing_ok=True)
-        else:
-            try:
-                if len(attached.contexts) != 1:
-                    raise ValueError("expected one assistant browser context")
-                yield attached.contexts[0]
-            finally:
-                attached.close()
-            return
+            continue
+    return None
+
+
+@contextmanager
+def _launch_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
+    profile = _dedicated_profile(profile)
+    endpoint_file = profile / "assistant-endpoint"
     if not (VOICE_EXTENSION / "manifest.json").is_file():
         raise ValueError("voice extension is missing; run git submodule update --init --recursive")
     try:

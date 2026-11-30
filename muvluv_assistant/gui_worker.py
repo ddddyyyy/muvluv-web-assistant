@@ -142,6 +142,8 @@ def serve(arguments: list[str]) -> int:
     try:
         if arguments[0] == "inspect":
             result = inspect_browser(arguments[1:], emit)
+        elif arguments[0] == "close-browser":
+            result = close_browser(arguments[1:], emit)
         else:
             with task_lock(arguments):
                 result = main(arguments)
@@ -158,20 +160,15 @@ def serve(arguments: list[str]) -> int:
 
 def inspect_browser(arguments, emit):
     from playwright.sync_api import sync_playwright
-    from .browser import _dedicated_profile
+    from .browser import connect_assistant_browser
     from .__main__ import _matches_game_url
     from .browser import find_ready_game
 
-    profile = _dedicated_profile(Path(arguments[0]))
-    endpoint_file = profile / "assistant-endpoint"
-    if not endpoint_file.is_file():
-        emit("log", text="助手浏览器尚未启动，请点击「打开游戏」。")
-        return 1
-    endpoint = endpoint_file.read_text(encoding="utf-8").strip()
-    if not endpoint.startswith("ws://127.0.0.1:"):
-        raise ValueError("专用浏览器端点无效")
     with sync_playwright() as playwright:
-        browser = playwright.chromium.connect_over_cdp(endpoint, timeout=5000)
+        browser = connect_assistant_browser(playwright.chromium, Path(arguments[0]))
+        if browser is None:
+            emit("log", text="未发现此专用目录的运行中浏览器，请点击「打开游戏」。")
+            return 1
         try:
             pages = [page for ctx in browser.contexts for page in ctx.pages if _matches_game_url(page.url)]
             game = find_ready_game(pages)
@@ -179,6 +176,23 @@ def inspect_browser(arguments, emit):
             emit("browser_status", ready=game is not None)
         finally:
             browser.close()
+    return 0
+
+
+def close_browser(arguments, emit):
+    from playwright.sync_api import sync_playwright, Error
+    from .browser import connect_assistant_browser
+    with sync_playwright() as playwright:
+        browser = connect_assistant_browser(playwright.chromium, Path(arguments[0]))
+        if browser is not None:
+            try:
+                browser.new_browser_cdp_session().send("Browser.close")
+            finally:
+                try:
+                    browser.close()
+                except Error:
+                    pass
+    emit("log", text="助手浏览器已关闭。")
     return 0
 
 

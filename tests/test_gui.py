@@ -85,7 +85,7 @@ class GuiTests(unittest.TestCase):
         self.application.setStyleSheet(gui.STYLES)
         self.directory = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.object(gui, "CONFIG", Path(self.directory) / "gui.json"))
-        self.app = gui.AssistantApp()
+        self.app = gui.AssistantApp(auto_inspect=False)
         self.app.show()
         self.application.processEvents()
         def destroy():
@@ -139,3 +139,17 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(button.isVisible())
         bottom = button.mapTo(self.app, QPoint(0, 0)).y() + button.height()
         self.assertLess(bottom, self.app.height())
+
+    def test_browser_launcher_exit_keeps_connection_available(self):
+        from types import SimpleNamespace
+        from muvluv_assistant import gui
+        worker = SimpleNamespace(role="browser", operation="browser")
+        self.app.host = worker
+        self.app.queue.put((worker, {"type": "browser_ready"}))
+        self.app.queue.put((worker, {"type": "exited", "code": 0}))
+        self.app.poll()
+        self.assertIsNone(self.app.host)
+        self.assertTrue(self.app.host_ready)
+        with patch.object(gui, "Worker") as launch:
+            self.app.close()
+            launch.assert_not_called()

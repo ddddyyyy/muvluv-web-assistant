@@ -20,14 +20,14 @@ Windows 可双击 `open-game.cmd`。也可在仓库根目录运行：
 .\.venv\Scripts\python.exe -m muvluv_assistant browser
 ```
 
-游戏窗口自动加载语音扩展，可以手动游玩。保持启动终端运行，需要脚本接手时，在另一个终端运行所需任务：
+游戏窗口自动加载语音扩展，可以手动游玩。启动命令结束后浏览器保持打开，需要脚本接手时运行所需任务：
 
 ```powershell
 .\.venv\Scripts\python.exe -m muvluv_assistant maze --rounds 2 --auto-enter
 .\.venv\Scripts\python.exe -m muvluv_assistant training --types smart cute
 ```
 
-两个任务任选其一。任务复用同一专用窗口与当前页面，结束后可以继续手动玩。接管已经进行的迷宫用 `maze --rounds 2 --resume`，按提示确认画面后开始。自定义 `--profile` 时，游戏启动与任务使用相同路径。运行任务时让脚本操作游戏。关闭所有助手浏览器窗口，或在启动终端按 `Ctrl+C`，即可退出。
+两个任务任选其一。任务复用同一专用窗口与当前页面，结束后可以继续手动玩。接管已经进行的迷宫用 `maze --rounds 2 --resume`，按提示确认画面后开始。自定义 `--profile` 时，游戏启动与任务使用相同路径。运行任务时让脚本操作游戏。GUI、任务或启动终端退出后，Chrome 保持打开。关闭所有助手浏览器窗口，或在 GUI 设置中点「关闭助手浏览器」，即可退出浏览器。
 
 ## 模拟训练
 

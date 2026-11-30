@@ -215,7 +215,7 @@ class CropPreview(QLabel):
 
 
 class AssistantApp(QMainWindow):
-    def __init__(self):
+    def __init__(self, auto_inspect=True):
         super().__init__()
         self.setWindowTitle("Muv-Luv 网页助手")
         self.resize(1040, 860)
@@ -235,6 +235,8 @@ class AssistantApp(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.timer.start(100)
+        if auto_inspect:
+            QTimer.singleShot(0, self.inspect)
 
     def build(self):
         shell = QWidget()
@@ -618,8 +620,10 @@ class AssistantApp(QMainWindow):
     def common_args(self):
         if not self.get("profile"):
             raise ValueError("请选择专用浏览器数据目录")
-        if self.host and self.host_profile != (str(Path(self.get("profile")).resolve()), self.get("browser")):
-            raise ValueError("浏览器配置已更改，请先关闭现有助手浏览器")
+        current_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
+        if self.host_ready and self.host_profile != current_profile:
+            self.host_ready = False
+            self.host_profile = None
         return ["--profile", self.get("profile"), "--browser", self.get("browser")]
 
     def command(self, task):
@@ -759,9 +763,12 @@ class AssistantApp(QMainWindow):
         if self.task or self.pending:
             self.error("任务运行中", "请先停止当前任务。")
             return
-        if self.host:
-            self.host.send("cancel")
+        try:
+            self.task = Worker(["close-browser", self.get("profile")], self.queue, "task")
+            self.set_busy(True)
             self.browser_state.setText("●  正在关闭浏览器")
+        except OSError as exc:
+            self.error("关闭失败", exc)
 
     def answer(self, value=""):
         if self.prompt_worker:
@@ -806,6 +813,8 @@ class AssistantApp(QMainWindow):
                     if worker.role == "task" and not self.prompt_worker:
                         self.detail.setText(event["text"][:160])
                 elif kind == "browser_status":
+                    self.host_ready = True
+                    self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
                     self.browser_state.setText("●  游戏画布已就绪" if event["ready"] else "●  Chrome 已连接 · 等待游戏")
                 elif kind == "browser_ready":
                     self.host_ready = True
@@ -821,10 +830,11 @@ class AssistantApp(QMainWindow):
                 elif kind == "exited":
                     if worker is self.host:
                         self.host = None
-                        self.host_ready = False
-                        self.host_profile = None
-                        self.browser_state.setText("●  浏览器已结束")
-                        if self.pending:
+                        if event["code"] != 0:
+                            self.host_ready = False
+                            self.host_profile = None
+                            self.browser_state.setText("●  浏览器启动失败")
+                        if self.pending and event["code"] != 0:
                             self.pending = None
                             self.state.setText("浏览器启动失败")
                             self.set_busy(False)
@@ -834,7 +844,12 @@ class AssistantApp(QMainWindow):
                         self.state.setText("已停止" if result.get("cancelled") else "已完成" if event["code"] == 0 else "需处理")
                         self.set_busy(False)
                         if worker.operation == "inspect" and event["code"] != 0:
+                            self.host_ready = False
                             self.browser_state.setText("●  连接检查失败")
+                        if worker.operation == "close-browser" and event["code"] == 0:
+                            self.host_ready = False
+                            self.host_profile = None
+                            self.browser_state.setText("●  浏览器已关闭")
                     if worker is self.prompt_worker:
                         self.prompt_worker = None
                         self.prompt_panel.hide()
@@ -852,7 +867,7 @@ class AssistantApp(QMainWindow):
                 event.accept()
             return
         if self.task or self.host or self.pending:
-            if not self.confirm("退出助手", "停止当前任务并结束此界面的浏览器会话？"):
+            if not self.confirm("退出助手", "停止当前任务并退出界面？游戏浏览器将保留。"):
                 event.ignore()
                 return
         if not self.save():
