@@ -1,9 +1,26 @@
 import unittest
+from pathlib import Path
 
-from muvluv_assistant.progress import ProgressRun, ProgressScreen
+import cv2
+import numpy as np
+
+from muvluv_assistant.progress import DEFAULT_PROGRESS_TEMPLATES, ProgressRun, ProgressScreen, ProgressVision
 
 
 class ProgressTests(unittest.TestCase):
+    def test_main_7_18_button_recognized_without_matching_adjacent_background(self):
+        path = Path(__file__).parent / "fixtures/progress/quest-7-18.png"
+        patch = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        frame[630:715, 980:1270] = patch
+        screen = ProgressVision(DEFAULT_PROGRESS_TEMPLATES).observe(frame)
+        self.assertEqual(screen.name, "quest")
+        self.assertTrue(1047 < screen.point[0] < 1250)
+        self.assertTrue(645 < screen.point[1] < 695)
+        run = ProgressRun(0)
+        run.observe(screen, 0)
+        self.assertEqual(run.observe(screen, .5), ("click", "quest"))
+
     def stable(self, run, name, now, point=(1150, 670)):
         screen = ProgressScreen(name, point)
         run.observe(screen, now)

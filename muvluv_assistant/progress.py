@@ -115,12 +115,26 @@ def run_progress(browser, vision: ProgressVision, failure_image: Path | None) ->
 
     run = ProgressRun(monotonic())
     frame = None
+    last_screen = None
+    descriptions = {
+        "unknown": "等待页面加载或识别当前画面",
+        "quest": "已识别关卡开始按钮，准备进入战斗",
+        "prepare": "已识别出战准备页面",
+        "battle": "战斗中，等待可用的跳过按钮或战斗结果",
+        "victory": "战斗胜利，准备进入下一关",
+        "story": "已到剧情入口，停止推进",
+        "defeat": "战斗失败，停止推进",
+        "complete": "关卡已完成，停止推进",
+    }
     try:
         while True:
             before = None
             try:
                 frame = browser.capture()
                 screen = vision.observe(frame.image)
+                if screen.name != last_screen:
+                    print("推图状态：" + descriptions[screen.name], flush=True)
+                    last_screen = screen.name
                 before = deepcopy(run)
                 action, detail = run.observe(screen, monotonic())
                 if action == "click":

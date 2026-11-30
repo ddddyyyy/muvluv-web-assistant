@@ -268,6 +268,15 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.app.detail.text(), previous)
         self.assertIn(message, self.app.log.toPlainText())
 
+    def test_progress_status_updates_current_task_summary(self):
+        from types import SimpleNamespace
+        worker = SimpleNamespace(role="task")
+        self.app.task = worker
+        self.app.queue.put((worker, {"type": "task_status", "text": "已识别关卡开始按钮，准备进入战斗"}))
+        self.app.poll()
+        self.assertIn("已识别关卡开始按钮", self.app.detail.text())
+        self.app.task = None
+
     def test_background_status_refresh_preserves_task_and_log(self):
         from types import SimpleNamespace
         from pathlib import Path

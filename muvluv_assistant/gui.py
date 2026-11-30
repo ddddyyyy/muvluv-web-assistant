@@ -1039,6 +1039,7 @@ class AssistantApp(QMainWindow):
                                  "crop": "保存裁剪模板", "check": "识别检查", "capture": "画布截图"}.get(args[0], args[0]))
             self.set_busy(True)
             self.append_log(f"开始 {args[0]}")
+            self.show_page("运行")
         except OSError as exc:
             self.state.setText("启动失败")
             self.set_busy(False)
@@ -1122,6 +1123,8 @@ class AssistantApp(QMainWindow):
                     continue
                 if kind == "log":
                     self.append_log(event["text"])
+                elif kind == "task_status" and worker is self.task:
+                    self.detail.setText(event["text"])
                 elif kind == "browser_status":
                     self.update_browser_status(event["ready"])
                     if worker is self.task:

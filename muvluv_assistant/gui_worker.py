@@ -88,6 +88,8 @@ def serve(arguments: list[str]) -> int:
                 line, self.pending = self.pending.split("\n", 1)
                 if line:
                     emit("log", text=line)
+                    if line.startswith("推图状态："):
+                        emit("task_status", text=line.removeprefix("推图状态："))
                     if line.startswith("Game window ready."):
                         emit("browser_ready")
 
