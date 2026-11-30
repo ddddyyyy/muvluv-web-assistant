@@ -234,7 +234,6 @@ class AssistantApp(QMainWindow):
         self.queue = Queue()
         self.fields = {}
         self.orders = {}
-        self.purchase_previews = {}
         self.purchase_feedback = {}
         self.presets = {}
         self.scheme_drafts = {}
@@ -422,8 +421,6 @@ class AssistantApp(QMainWindow):
             report_page = QWidget()
             report_layout = column(report_page, 12)
             reports.addTab(report_page, f"技能报告 {report.upper()}")
-            report_layout.addWidget(self.field(f"daily_{report}_mode", "采购方案",
-                                          "使用模板设置", ("使用模板设置", "按游戏页面顺序", "Smart 优先", "Cute 优先", "自定义")))
             picker = OrderedOptions(MATERIALS, MATERIALS)
             picker.setProperty("report", report)
             picker.listbox.setViewMode(QListView.ViewMode.IconMode)
@@ -438,20 +435,7 @@ class AssistantApp(QMainWindow):
             feedback = label("", "muted")
             self.purchase_feedback[report] = feedback
             report_layout.addWidget(feedback)
-            preview = QListWidget()
-            preview.setViewMode(QListView.ViewMode.IconMode)
-            preview.setResizeMode(QListView.ResizeMode.Adjust)
-            preview.setMovement(QListView.Movement.Static)
-            preview.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-            preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            preview.setIconSize(QSize(38, 44))
-            preview.setGridSize(QSize(122, 98))
-            preview.setMinimumHeight(240)
-            self.purchase_previews[report] = preview
-            report_layout.addWidget(preview)
             report_layout.addWidget(picker)
-            self.fields[f"daily_{report}_mode"].currentTextChanged.connect(
-                lambda _value, key=report: self.update_purchase(key))
             picker.listbox.itemSelectionChanged.connect(lambda key=report: self.update_purchase(key))
             self.update_purchase(report)
         options = QWidget()
@@ -600,6 +584,13 @@ class AssistantApp(QMainWindow):
             if name in self.orders and isinstance(value, dict):
                 self.orders[name].restore(value)
         self.check_images.setPlainText(data.get("images", ""))
+        # Migrate the old named purchasing choices into direct report selections.
+        for report in ("i", "ii"):
+            old_plan = data.get("fields", {}).get(f"daily_{report}_mode")
+            if old_plan in {"Smart 优先", "Cute 优先", "按游戏页面顺序"}:
+                first = {"Smart 优先": "smart", "Cute 优先": "cute"}.get(old_plan)
+                order = ([first] if first else []) + [value for value in MATERIALS if value != first]
+                self.orders[f"daily_{report}"].restore({"order": order, "selected": order})
         for report in ("i", "ii"):
             self.update_purchase(report)
         self.show_page(data.get("page") if data.get("page") in self.pages else TASKS[0])
@@ -657,36 +648,15 @@ class AssistantApp(QMainWindow):
             picker.listbox.model().rowsInserted.connect(self.mark_changed)
         self.check_images.textChanged.connect(self.mark_changed)
 
-    def purchase_order(self, report):
-        plan = self.get(f"daily_{report}_mode")
-        if plan == "使用模板设置":
-            return None
-        if plan == "自定义":
-            selected = self.orders[f"daily_{report}"].snapshot()["selected"]
-            return selected + [value for value in MATERIALS if value not in selected]
-        first = {"Smart 优先": "smart", "Cute 优先": "cute"}.get(plan)
-        return ([first] if first else []) + [value for value in MATERIALS if value != first]
-
     def update_purchase(self, report, saved=False):
-        plan = self.get(f"daily_{report}_mode")
-        order = self.purchase_order(report)
-        picker = self.orders[f"daily_{report}"]
-        picker.setVisible(plan == "自定义")
-        preview = self.purchase_previews[report]
-        preview.setVisible(order is not None and plan != "自定义")
-        preview.clear()
-        for rank, value in enumerate(order or [], 1):
-            item = QListWidgetItem(f"{rank}. {LABELS[value]}", preview)
-            item.setIcon(QIcon(str(Path(__file__).parent / f"assets/skill-reports/{report}/{value}.png")))
+        selected = self.orders[f"daily_{report}"].snapshot()["selected"]
         status = "已保存" if saved else "当前选择"
-        if order is None:
-            text = f"{status}：使用识别模板中的采购顺序，运行时根据实际迷宫模板确定。"
+        if selected:
+            text = f"{status}：优先采购 " + " → ".join(LABELS[value] for value in selected)
+            text += "。其他类型随后按游戏页面顺序检查。"
         else:
-            text = f"{status}：{plan}。采购顺序：" + " → ".join(LABELS[value] for value in order)
-            if plan == "自定义" and not picker.snapshot()["selected"]:
-                text = "请至少选择一种优先采购类型，当前配置无法运行。"
-        if not saved:
-            text += "\n修改后点击顶部「保存修改」，启动任务也会自动保存。"
+            text = "请至少选择一种优先采购的技能报告。"
+        text += "\n点击图标选择，Ctrl 点击可多选或取消；上移、下移调整顺序。"
         self.purchase_feedback[report].setText(text)
 
     def mark_changed(self, *args):
@@ -958,15 +928,10 @@ class AssistantApp(QMainWindow):
                     raise ValueError("核对区域用于自动进入或接管模式")
                 args += ["--floor", self.get("floor")]
             for report in ("i", "ii"):
-                plan = self.get(f"daily_{report}_mode")
-                if plan != "使用模板设置":
-                    values = self.orders[f"daily_{report}"].snapshot()["selected"] if plan == "自定义" else list(MATERIALS)
-                    first = {"Smart 优先": "smart", "Cute 优先": "cute"}.get(plan)
-                    if first:
-                        values = [first, *[value for value in values if value != first]]
-                    if not values:
-                        raise ValueError("自定义采购优先级至少选择一种类型")
-                    args += [f"--daily-{report}-priority", *values]
+                values = self.orders[f"daily_{report}"].snapshot()["selected"]
+                if not values:
+                    raise ValueError("请至少选择一种优先采购的技能报告")
+                args += [f"--daily-{report}-priority", *values]
         if task == "training":
             values = self.orders["training"].snapshot()["selected"]
             if not values:

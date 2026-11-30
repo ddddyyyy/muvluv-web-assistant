@@ -164,28 +164,32 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.app.scheme_name, "默认方案")
         self.assertNotIn("改名", self.app.presets)
 
-    def test_named_purchase_plan_generates_order_and_has_real_icons(self):
-        self.app.set_field("daily_ii_mode", "Smart 优先")
-        args = self.app.command("maze")
-        self.assertEqual(args[args.index("--daily-ii-priority") + 1], "smart")
-        self.assertFalse(self.app.orders["daily_ii"].listbox.item(0).icon().isNull())
-
-    def test_purchase_feedback_matches_selected_plan_and_preserves_custom_order(self):
+    def test_direct_report_selection_feedback_and_save(self):
+        self.assertNotIn("daily_ii_mode", self.app.fields)
         picker = self.app.orders["daily_ii"]
-        picker.restore({"order": ["shy", "smart"], "selected": ["shy"]})
-        self.app.set_field("daily_ii_mode", "Smart 优先")
-        self.assertEqual(self.app.purchase_previews["ii"].item(0).text(), "1. Smart")
-        self.assertIn("Smart → Aggressive", self.app.purchase_feedback["ii"].text())
-        self.assertIn("未保存", self.app.save_state.text())
-        self.app.set_field("daily_i_mode", "Cute 优先")
-        self.assertEqual(self.app.purchase_previews["i"].item(0).text(), "1. Cute")
+        picker.restore({"order": ["shy", "smart"], "selected": ["shy", "smart"]})
+        self.app.update_purchase("ii")
+        self.assertIn("Shy → Smart", self.app.purchase_feedback["ii"].text())
+        args = self.app.command("maze")
+        start = args.index("--daily-ii-priority") + 1
+        self.assertEqual(args[start:start + 2], ["shy", "smart"])
+        self.assertFalse(picker.listbox.item(0).icon().isNull())
         self.assertTrue(self.app.save())
         self.assertIn("已保存", self.app.purchase_feedback["ii"].text())
         self.app.load()
-        self.assertEqual(self.app.purchase_previews["ii"].item(0).text(), "1. Smart")
-        self.app.set_field("daily_ii_mode", "自定义")
-        self.assertEqual(picker.snapshot()["selected"], ["shy"])
-        self.assertIn("Shy → Aggressive", self.app.purchase_feedback["ii"].text())
+        self.assertEqual(picker.snapshot()["selected"], ["shy", "smart"])
+        picker.restore({"selected": []})
+        with self.assertRaises(ValueError):
+            self.app.command("maze")
+
+    def test_legacy_purchase_choice_migrates_to_direct_selection(self):
+        data = self.app.snapshot()
+        data["fields"]["daily_ii_mode"] = "Smart 优先"
+        data["fields"]["daily_i_mode"] = "Cute 优先"
+        self.app.restore(data)
+        self.assertEqual(self.app.orders["daily_ii"].snapshot()["selected"][0], "smart")
+        self.assertEqual(self.app.orders["daily_i"].snapshot()["selected"][0], "cute")
+        self.assertNotIn("daily_ii_mode", self.app.snapshot()["fields"])
 
     def test_scheme_management_rename_and_delete_survive_reload(self):
         from muvluv_assistant import gui
