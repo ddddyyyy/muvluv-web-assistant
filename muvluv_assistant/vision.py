@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from .maze import Kind, Observation, Scene
+from .notices import NoticeVision
 from .shop import DAILY_MATERIALS, ShopPage, ShopProfile, Slot, Tab
 
 WIDTH, HEIGHT = 1280, 720
@@ -83,6 +84,7 @@ class Vision:
         shop_profile: ShopProfile | None = None,
     ):
         self.templates = templates
+        self.notices = NoticeVision()
         self.scenes = scenes
         self.finish_shop = finish_shop
         self.shop_profile = shop_profile
@@ -183,6 +185,8 @@ class Vision:
     def observe(self, frame: np.ndarray, floor: str | None = None) -> Observation:
         if frame.shape[:2] != (HEIGHT, WIDTH):
             raise ValueError("frame must be normalized to 1280x720")
+        if point := self.notices.observe(frame):
+            return Observation(Scene("common-notice", Kind.POPUP, ()), point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
         scenes = [

@@ -7,6 +7,7 @@ import tomllib
 import cv2
 import numpy as np
 
+from .notices import NoticeVision
 from .vision import HEIGHT, WIDTH, Template, load_templates
 
 
@@ -45,6 +46,7 @@ class TrainingVision:
         if missing := required - templates.keys():
             raise ValueError(f"training templates missing: {', '.join(sorted(missing))}")
         self.templates = templates
+        self.notices = NoticeVision()
 
     @classmethod
     def load(cls, manifest: Path) -> "TrainingVision":
@@ -54,6 +56,8 @@ class TrainingVision:
     def observe(self, frame: np.ndarray) -> TrainingScreen:
         if frame.shape[:2] != (HEIGHT, WIDTH):
             raise ValueError("frame must be normalized to 1280x720")
+        if point := self.notices.observe(frame):
+            return TrainingScreen("notice", point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
         kinds = [kind for kind, anchors in SCREENS.items() if all(matches[name] for name in anchors)]
@@ -163,6 +167,11 @@ class TrainingRun:
         self.previous = screen
         if not stable:
             return None
+
+        if screen.name == "notice" and screen.button:
+            self.deadline = max(self.deadline, now + 30)
+            self.previous = None
+            return TrainingClick(screen.button, "close notice")
 
         if self.phase in ("menu", "open-menu", "return", "defeat-home") and screen.name == "menu":
             if self.pending_result:
