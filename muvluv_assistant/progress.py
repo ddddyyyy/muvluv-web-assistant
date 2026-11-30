@@ -117,7 +117,7 @@ class ProgressRun:
             self.pending = None
             self.deadline = now + 240
         if self.pending == screen.name:
-            if screen.name in {"battle", "victory"} and screen.point is not None and now >= self.retry_at and self.retries < 2:
+            if screen.name in {"quest", "prepare", "battle", "victory"} and screen.point is not None and now >= self.retry_at and self.retries < 2:
                 self.retries += 1
                 self.retry_at = now + 3
                 return "click", f"retry {screen.name}"
@@ -165,7 +165,7 @@ def run_progress(browser, vision: ProgressVision, failure_image: Path | None) ->
                 before = deepcopy(run)
                 action, detail = run.observe(screen, monotonic())
                 if action == "click":
-                    browser.click(frame, screen.point)
+                    browser.click(frame, screen.point, hold_ms=80)
                     print(f"Progress victories={run.victories}: {detail}", flush=True)
                 elif action in {"done", "stop"}:
                     print(f"Progress victories={run.victories}: {detail}", flush=True)

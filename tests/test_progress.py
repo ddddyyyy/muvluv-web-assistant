@@ -70,7 +70,7 @@ class ProgressTests(unittest.TestCase):
     def test_unrecognized_or_unconfirmed_action_times_out(self):
         run = ProgressRun(0)
         self.stable(run, "quest", 1)
-        self.assertEqual(self.stable(run, "quest", 5)[0], "wait")
+        self.assertEqual(self.stable(run, "quest", 2)[0], "wait")
         self.assertEqual(self.stable(run, "unknown", 62, None)[0], "stop")
 
     def test_skip_retries_are_bounded_and_do_not_extend_deadline(self):
@@ -101,3 +101,26 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(self.stable(run, "notice", 1)[0], "click")
         self.assertEqual(self.stable(run, "victory", 4), ("click", "victory"))
         self.assertEqual(self.stable(run, "quest", 7), ("click", "quest"))
+
+    def test_missed_quest_and_prepare_clicks_retry_without_extending_timeout(self):
+        for name in ("quest", "prepare"):
+            with self.subTest(screen=name):
+                run = ProgressRun(0)
+                self.assertEqual(self.stable(run, name, 1), ("click", name))
+                deadline = run.deadline
+                screen = ProgressScreen(name, (1150, 670))
+                self.assertEqual(run.observe(screen, 3)[0], "wait")
+                for now in (5, 9):
+                    self.assertEqual(run.observe(screen, now), ("click", f"retry {name}"))
+                self.assertEqual(run.observe(screen, 13)[0], "wait")
+                self.assertEqual(run.deadline, deadline)
+                self.assertEqual(run.observe(screen, deadline)[0], "stop")
+
+    def test_missed_entry_click_recovers_then_stops_retrying_old_screen(self):
+        run = ProgressRun(0)
+        self.stable(run, "quest", 1)
+        self.assertEqual(run.observe(ProgressScreen("quest", (1150, 670)), 5)[0], "click")
+        self.assertEqual(self.stable(run, "prepare", 6), ("click", "prepare"))
+        # A stale entry frame cannot trigger another quest click after advancing.
+        self.assertEqual(self.stable(run, "quest", 10)[0], "wait")
+        self.assertEqual(self.stable(run, "battle", 12), ("click", "battle"))
