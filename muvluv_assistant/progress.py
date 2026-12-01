@@ -170,6 +170,9 @@ def run_progress(browser, vision: ProgressVision, failure_image: Path | None) ->
                 action, detail = run.observe(screen, monotonic())
                 if action == "click":
                     browser.click(frame, screen.point, hold_ms=80)
+                    if screen.name == "battle":
+                        status = "再次点击跳过战斗，等待结果" if detail.startswith("retry ") else "已点击跳过战斗，等待结果"
+                        print("推图状态：" + status, flush=True)
                     print(f"Progress victories={run.victories}: {detail}", flush=True)
                 elif action in {"done", "stop"}:
                     print(f"Progress victories={run.victories}: {detail}", flush=True)
