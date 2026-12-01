@@ -3,10 +3,11 @@
 import builtins
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 from queue import Empty, Queue
 import sys
-from threading import Event, Lock, Thread
+from threading import Event, Lock, Thread, Timer
 
 
 @contextmanager
@@ -76,6 +77,17 @@ def serve(arguments: list[str]) -> int:
             except (ValueError, KeyError):
                 continue
         cancelled.set()
+        # The GUI has disappeared or closed its pipe. A blocked browser call may
+        # never observe cancellation, so do not leave the worker running forever.
+        def parent_gone():
+            if os.name != "nt" and os.environ.get("MUVLUV_GUI_WORKER"):
+                import signal
+                os.killpg(os.getpgrp(), signal.SIGKILL)
+            else:
+                os._exit(130)
+        watchdog = Timer(3, parent_gone)
+        watchdog.daemon = True
+        watchdog.start()
 
     def check_cancel():
         if cancelled.is_set():

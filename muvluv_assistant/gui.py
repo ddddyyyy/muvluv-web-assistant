@@ -2,12 +2,15 @@
 
 import json
 import os
-import signal
 from pathlib import Path
 from queue import Empty, Queue
 import subprocess
 import sys
 from threading import Thread, Timer
+from time import monotonic, sleep
+from weakref import WeakSet
+
+from .process_owner import ProcessOwner
 
 from PySide6.QtCore import Qt, QTimer, QRect, Signal, QSize
 from PySide6.QtGui import QPixmap, QPainter, QPen, QIcon
@@ -78,6 +81,8 @@ QTabBar::tab:selected { color: #1468a0; border-bottom: 2px solid #1468a0; }
 
 
 class Worker:
+    instances = WeakSet()
+
     def __init__(self, args, queue, role):
         self.role = role
         self.operation = args[0]
@@ -85,20 +90,48 @@ class Worker:
         self.worker_pid = None
         self.stopping = False
         self.forced = False
+        self.owner = ProcessOwner()
         interpreter = Path(sys.executable)
         if interpreter.name.casefold() == "pythonw.exe":
             interpreter = interpreter.with_name("python.exe")
-        self.process = subprocess.Popen(
-            [str(interpreter), "-u", "-c",
-             "import json,os,runpy; "
-             "print(json.dumps({'type':'worker_started','pid':os.getpid()}),flush=True); "
-             "runpy.run_module('muvluv_assistant.gui_worker',run_name='__main__')", *args],
-            cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            encoding="utf-8", errors="replace", bufsize=1,
-            env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"},
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-        )
-        Thread(target=self.read, args=(queue,), daemon=True).start()
+        try:
+            self.process = subprocess.Popen(
+                [str(interpreter), "-u", "-c",
+                 "import json,os,runpy,sys; "
+                 "print(json.dumps({'type':'worker_started','pid':os.getpid()}),flush=True); "
+                 "gate=sys.stdin.readline(); "
+                 "gate.strip() == 'start' or sys.exit(130); "
+                 "runpy.run_module('muvluv_assistant.gui_worker',run_name='__main__')", *args],
+                cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                encoding="utf-8", errors="replace", bufsize=1,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "MUVLUV_GUI_WORKER": "1"},
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                start_new_session=os.name != "nt",
+            )
+        except OSError:
+            self.owner.close()
+            raise
+        try:
+            self.owner.attach(self.process)
+        except OSError:
+            self.process.stdin.close()  # The startup gate exits on EOF.
+            self.process.kill()
+            self.owner.close()
+            self.process.wait(timeout=1)
+            self.process.stdout.close()
+            raise
+        self.instances.add(self)
+        self.reader = Thread(target=self.read, args=(queue,), daemon=True)
+        self.reader.start()
+        Thread(target=self.reap, daemon=True).start()
+
+    def reap(self):
+        self.process.wait()
+        # Kill any driver that outlived Python and still holds an output pipe.
+        try:
+            self.owner.terminate()
+        finally:
+            self.owner.close()
 
     def read(self, queue):
         finished = False
@@ -111,6 +144,15 @@ class Worker:
                 event = {"type": "log", "text": line.rstrip()}
             if event.get("type") == "worker_started":
                 self.worker_pid = event["pid"]
+                try:
+                    self.owner.attach_pid(self.worker_pid)
+                    self.process.stdin.write("start\n")
+                    self.process.stdin.flush()
+                except (OSError, ValueError) as exc:
+                    self.stopping = True
+                    queue.put((self, {"type": "log", "text": f"无法托管执行进程，已取消启动：{exc}"}))
+                    self.process.stdin.close()
+                    self.force_stop()
                 continue
             if event.get("type") == "finished":
                 finished = True
@@ -120,6 +162,8 @@ class Worker:
             if self.forced:
                 queue.put((self, {"type": "log", "text": "任务未响应取消，已结束执行进程。游戏浏览器保留。"}))
             queue.put((self, {"type": "finished", "code": 130, "cancelled": True}))
+        self.process.stdin.close()
+        self.process.stdout.close()
         queue.put((self, {"type": "exited", "code": code}))
 
     def send(self, kind, **values):
@@ -134,23 +178,60 @@ class Worker:
             try:
                 self.process.stdin.write(json.dumps({"type": kind, **values}) + "\n")
                 self.process.stdin.flush()
-            except (BrokenPipeError, OSError):
+            except (BrokenPipeError, OSError, ValueError):
                 pass
 
     def force_stop(self):
-        if not self.stopping or self.process.poll() is not None:
+        if not self.stopping:
             return
         try:
             self.forced = True
-            # Windows venv python.exe may be a redirector with a separate Python
-            # child. Kill the PID reported by that child, never its process tree:
-            # a separately launched Chrome host must survive cancellation.
-            if self.worker_pid and self.worker_pid != self.process.pid:
-                os.kill(self.worker_pid, signal.SIGTERM)
-            else:
-                self.process.kill()
+            self.owner.terminate()
         except OSError as exc:
             self.queue.put((self, {"type": "log", "text": f"结束任务进程失败：{exc}"}))
+
+    @classmethod
+    def shutdown_all(cls):
+        workers = list(cls.instances)
+        for worker in workers:
+            worker.send("cancel")
+        deadline = monotonic() + CANCEL_GRACE_SECONDS
+        while any(w.process.poll() is None for w in workers) and monotonic() < deadline:
+            sleep(.05)
+        for worker in workers:
+            worker.force_stop()
+        for worker in workers:
+            try:
+                worker.process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                worker.force_stop()
+            worker.owner.close()
+
+
+class GuiExitGuard:
+    """A final deadline independent of Qt's event queue and shutdown callbacks."""
+
+    def __init__(self, timeout=8):
+        self.timeout = timeout
+        self.timer = None
+
+    def arm(self):
+        if self.timer is None:
+            self.timer = Timer(self.timeout, self.expire)
+            self.timer.daemon = True
+            self.timer.start()
+
+    @staticmethod
+    def expire():
+        try:
+            if os.name != "nt":
+                for worker in list(Worker.instances):
+                    worker.stopping = True
+                    worker.force_stop()
+        finally:
+            # The user already confirmed closing and configuration was saved.
+            # Windows also closes the GUI's job handles here and reaps members.
+            os._exit(0)
 
 
 def column(parent=None, margins=0, spacing=16):
@@ -289,6 +370,7 @@ class AssistantApp(QMainWindow):
         self.monitor = None
         self.monitor_profile = None
         self.closing = False
+        self.exit_guard = None
         self.build()
         self.default_scheme = self.scheme_snapshot()
         self.load()
@@ -1256,6 +1338,8 @@ class AssistantApp(QMainWindow):
             event.ignore()
             return
         self.closing = True
+        if self.exit_guard is not None:
+            self.exit_guard.arm()
         self.monitor_timer.stop()
         self.stop()
         if self.host:
@@ -1264,20 +1348,26 @@ class AssistantApp(QMainWindow):
             self.monitor.send("cancel")
         if self.task or self.host or self.monitor:
             self.state.setText("正在退出")
-            QTimer.singleShot(8000, self.force_close)
+            QTimer.singleShot((CANCEL_GRACE_SECONDS + 1) * 1000, self.force_close)
             event.ignore()
         else:
             self.timer.stop()
             event.accept()
 
     def force_close(self):
-        workers = [worker for worker in (self.task, self.host, self.monitor) if worker and worker.process.poll() is None]
-        if workers and self.confirm("进程仍在退出", "是否结束剩余的助手执行进程？"):
-            for worker in workers:
+        if not self.closing:
+            return
+        for name in ("task", "host", "monitor"):
+            worker = getattr(self, name)
+            if worker:
+                worker.send("cancel")
                 worker.force_stop()
-        elif workers:
-            self.closing = False
-            self.monitor_timer.start()
+                if worker.process.poll() is not None:
+                    setattr(self, name, None)
+        if self.task or self.host or self.monitor:
+            QTimer.singleShot(100, self.force_close)
+        else:
+            self.close()
 
 
 def main():
@@ -1286,8 +1376,14 @@ def main():
     application.setStyle("Fusion")
     application.setStyleSheet(STYLES)
     window = AssistantApp()
+    window.exit_guard = GuiExitGuard()
     window.show()
-    return application.exec()
+    application.aboutToQuit.connect(window.exit_guard.arm)
+    application.aboutToQuit.connect(Worker.shutdown_all)
+    try:
+        return application.exec()
+    finally:
+        Worker.shutdown_all()
 
 
 if __name__ == "__main__":

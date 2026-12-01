@@ -14,6 +14,28 @@ from muvluv_assistant.gui_worker import task_lock
 
 
 class WorkerTests(unittest.TestCase):
+    def test_parent_pipe_eof_stops_worker_blocked_in_task(self):
+        script = """
+import time
+from muvluv_assistant import __main__ as cli
+from muvluv_assistant.gui_worker import serve
+def block(args):
+    print('blocked task',flush=True)
+    time.sleep(60)
+cli.main=block
+raise SystemExit(serve(['capture']))
+"""
+        worker = subprocess.Popen([sys.executable, '-u', '-c', script],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            self.assertIn(b'blocked task', worker.stdout.readline())
+            worker.communicate(timeout=7)  # Closes stdin as an exited GUI would.
+            self.assertEqual(worker.returncode, 130)
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+                worker.communicate()
+
     def test_connection_inspection_waits_for_late_iframe_events(self):
         from types import SimpleNamespace
         from muvluv_assistant.browser import GAME_URL

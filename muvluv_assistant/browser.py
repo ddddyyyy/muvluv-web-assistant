@@ -78,7 +78,9 @@ def open_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
                 [str(executable), "-m", "muvluv_assistant.browser_host", str(profile), browser],
                 cwd=Path(__file__).resolve().parents[1], stdin=subprocess.DEVNULL,
                 stdout=log, stderr=log, close_fds=True,
-                creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else 0,
+                creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+                               | (subprocess.CREATE_BREAKAWAY_FROM_JOB if os.environ.get("MUVLUV_GUI_WORKER") else 0))
+                              if os.name == "nt" else 0,
                 start_new_session=os.name != "nt",
             )
         deadline = monotonic() + 30
