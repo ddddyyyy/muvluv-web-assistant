@@ -136,6 +136,26 @@ class GuiTests(unittest.TestCase):
             self.application.processEvents()
         self.addCleanup(destroy)
 
+    def test_resume_maze_button_starts_takeover_with_configured_rounds(self):
+        self.app.show_page("迷宫周回")
+        self.app.set_field("mode", "自动进入")
+        self.app.set_field("rounds", "3")
+        self.app.host_ready = True
+        self.app.host_profile = (
+            str(Path(self.app.get("profile")).resolve()), self.app.get("browser"),
+        )
+        with patch.object(self.app, "start_worker") as launch:
+            self.app.resume_maze_button.click()
+        args = launch.call_args.args[0]
+        self.assertEqual(args[0], "maze")
+        self.assertIn("--resume", args)
+        self.assertNotIn("--auto-enter", args)
+        self.assertEqual(args[args.index("--rounds") + 1], "3")
+        self.app.set_busy(True)
+        self.assertFalse(self.app.resume_maze_button.isEnabled())
+        self.app.set_busy(False)
+        self.assertTrue(self.app.resume_maze_button.isEnabled())
+
     def test_configuration_roundtrip_and_training_order(self):
         picker = self.app.orders["training"]
         picker.restore({"order": ["smart", "all", "cute"], "selected": ["smart", "cute"]})

@@ -533,6 +533,9 @@ class AssistantApp(QMainWindow):
         row.addWidget(self.field("rounds", "周回次数", "2"), 1)
         row.addWidget(self.field("mode", "启动方式", "自动进入", ("自动进入", "手动准备", "接管当前探索")), 1)
         maze.addLayout(row)
+        self.resume_maze_button = button("继续迷宫探索", self.resume_maze)
+        maze.addWidget(self.resume_maze_button)
+        maze.addWidget(label("先在助手浏览器打开进行中的迷宫，再点击继续。当前这一轮计入周回次数。", "muted"))
         tabs = QTabWidget()
         maze.addWidget(tabs)
         shop = QWidget()
@@ -1140,6 +1143,12 @@ class AssistantApp(QMainWindow):
         self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
         self.browser_state.setText("●  游戏画布已就绪" if ready else "●  Chrome 已连接 · 等待游戏")
 
+    def resume_maze(self):
+        if self.task or self.pending or (self.host and getattr(self.host, "stopping", False)):
+            return
+        self.set_field("mode", "接管当前探索")
+        self.start("maze")
+
     def start_current(self):
         name = {"迷宫周回": "maze", "模拟训练": "training", "通用推图": "progress"}.get(self.active_function)
         if name:
@@ -1178,6 +1187,7 @@ class AssistantApp(QMainWindow):
             self.error("启动失败", exc)
 
     def set_busy(self, busy):
+        self.resume_maze_button.setEnabled(not busy)
         self.primary_button.setText("停止任务" if busy else f"运行{self.active_function}")
         self.scheme_tabs.setEnabled(not busy)
         self.preset_panel.setEnabled(not busy)
