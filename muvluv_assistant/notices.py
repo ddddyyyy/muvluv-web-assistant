@@ -9,7 +9,7 @@ import numpy as np
 class NoticeVision:
     def __init__(self, directory: Path = Path(".local/common-popups")):
         self.templates = {}
-        for name in ("confirmation", "achievement", "close", "level_up", "rank_label"):
+        for name in ("confirmation", "achievement", "close", "level_up", "rank_label", "sale_heading", "sale_close"):
             path = directory / f"{name}.png"
             if path.is_file():
                 image = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
@@ -19,6 +19,16 @@ class NoticeVision:
 
     def observe(self, frame: np.ndarray) -> tuple[float, float] | None:
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        if "sale_heading" in self.templates and "sale_close" in self.templates:
+            heading = self.templates["sale_heading"]
+            close = self.templates["sale_close"]
+            heading_score = cv2.matchTemplate(gray[160:220, 510:770], heading, cv2.TM_CCOEFF_NORMED).max()
+            scores = cv2.matchTemplate(gray[10:85, 1195:1275], close, cv2.TM_CCOEFF_NORMED)
+            _, close_score, _, (x, y) = cv2.minMaxLoc(scores)
+            h, w = close.shape
+            x, y = x + 1195, y + 10
+            if heading_score >= 0.9 and close_score >= 0.9 and gray[y:y+h, x:x+w].mean() >= 120:
+                return x + w / 2, y + h / 2
         # The fixed LEVEL UP heading and RANK label exclude changing numbers,
         # reward contents and the gameplay screen behind the overlay.
         if "level_up" in self.templates and "rank_label" in self.templates:
