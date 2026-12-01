@@ -11,6 +11,29 @@ from muvluv_assistant.gui_worker import monitor_browser
 
 
 class BrowserMonitorTests(unittest.TestCase):
+    def test_manual_refresh_wakes_existing_monitor_without_reconnecting(self):
+        from threading import Event
+        refresh = Event()
+        refresh.set()
+        browser = SimpleNamespace(
+            contexts=[SimpleNamespace(pages=[SimpleNamespace(url=GAME_URL)])],
+            new_browser_cdp_session=Mock(), close=Mock(),
+        )
+        events = []
+
+        def cancel():
+            if len(events) >= 2:
+                raise KeyboardInterrupt
+
+        with (patch("playwright.sync_api.sync_playwright"),
+              patch("muvluv_assistant.browser.connect_assistant_browser", return_value=browser) as connect,
+              patch("muvluv_assistant.browser.find_ready_game", return_value=object())):
+            with self.assertRaises(KeyboardInterrupt):
+                monitor_browser(["profile"], lambda *a, **k: events.append(k), cancel, refresh=refresh)
+        connect.assert_called_once()
+        self.assertEqual(len(events), 2)
+        self.assertFalse(refresh.is_set())
+
     def test_repeated_checks_reuse_one_connection_and_cleanup_when_cancelled(self):
         heartbeat = Mock()
         browser = SimpleNamespace(

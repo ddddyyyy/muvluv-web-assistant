@@ -55,6 +55,7 @@ def serve(arguments: list[str]) -> int:
     output = sys.stdout
     lock = Lock()
     cancelled = Event()
+    refresh_requested = Event()
     answers = Queue()
 
     def emit(kind, **values):
@@ -70,6 +71,8 @@ def serve(arguments: list[str]) -> int:
                     cancelled.set()
                 elif message["type"] == "answer":
                     answers.put(message.get("value", ""))
+                elif message["type"] == "refresh":
+                    refresh_requested.set()
             except (ValueError, KeyError):
                 continue
         cancelled.set()
@@ -145,7 +148,7 @@ def serve(arguments: list[str]) -> int:
         if arguments[0] == "inspect":
             result = inspect_browser(arguments[1:], emit)
         elif arguments[0] == "monitor":
-            result = monitor_browser(arguments[1:], emit, check_cancel)
+            result = monitor_browser(arguments[1:], emit, check_cancel, refresh=refresh_requested)
         elif arguments[0] == "close-browser":
             result = close_browser(arguments[1:], emit)
         else:
@@ -191,7 +194,7 @@ def inspect_browser(arguments, emit):
     return 0
 
 
-def monitor_browser(arguments, emit, check_cancel, interval=3):
+def monitor_browser(arguments, emit, check_cancel, interval=3, refresh=None):
     """Reuse one CDP client; reconnecting each tick leaves isolated worlds behind."""
     from time import monotonic, sleep
     from playwright.sync_api import sync_playwright, Error
@@ -222,7 +225,12 @@ def monitor_browser(arguments, emit, check_cancel, interval=3):
                 deadline = monotonic() + interval
                 while monotonic() < deadline:
                     check_cancel()
-                    sleep(min(.1, max(0, deadline - monotonic())))
+                    delay = min(.1, max(0, deadline - monotonic()))
+                    if refresh is None:
+                        sleep(delay)
+                    elif refresh.wait(delay):
+                        refresh.clear()
+                        break
         finally:
             if heartbeat is not None:
                 try:

@@ -389,3 +389,19 @@ class GuiTests(unittest.TestCase):
                 worker.send.assert_called_once_with("cancel")
         finally:
             self.app.monitor = None
+
+    def test_manual_connection_check_reuses_background_monitor(self):
+        from types import SimpleNamespace
+        from muvluv_assistant import gui
+        worker = SimpleNamespace(send=Mock(), stopping=False)
+        try:
+            with patch.object(gui, "Worker", return_value=worker) as launch:
+                self.app.inspect()
+                self.app.inspect()
+                launch.assert_called_once()
+                self.assertEqual(launch.call_args.args[0][0], "monitor")
+                self.assertIsNone(self.app.task)
+                self.assertEqual(worker.send.call_count, 2)
+                worker.send.assert_called_with("refresh")
+        finally:
+            self.app.monitor = None

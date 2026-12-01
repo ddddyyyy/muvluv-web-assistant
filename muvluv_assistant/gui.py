@@ -1031,9 +1031,10 @@ class AssistantApp(QMainWindow):
             return
         try:
             self.common_args()
-            self.task = Worker(["inspect", self.get("profile")], self.queue, "task")
-            self.state.setText("正在检查连接")
-            self.set_busy(True)
+            self.browser_state.setText("●  正在检查连接")
+            self.inspect_background()
+            if self.monitor and not getattr(self.monitor, "stopping", False):
+                self.monitor.send("refresh")
         except (ValueError, OSError) as exc:
             self.error("检查失败", exc)
 

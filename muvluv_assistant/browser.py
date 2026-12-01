@@ -171,6 +171,15 @@ class GameBrowser:
         self.canvas_host = canvas_host
         self._cdp: CDPSession | None = None
 
+    def _detach_screenshot_session(self) -> None:
+        session, self._cdp = self._cdp, None
+        if session is not None:
+            try:
+                session.detach()
+            except PlaywrightError:
+                # A crashed target may already have detached the session.
+                pass
+
     def _screenshot_bytes(self) -> bytes:
         # Capture the whole surface so clipping and browser zoom are handled
         # consistently before mapping the screenshot back to CSS pixels.
@@ -184,7 +193,7 @@ class GameBrowser:
                 result = self._cdp.send("Page.captureScreenshot", {"format": "png", "fromSurface": True})
                 return base64.b64decode(result["data"])
             except PlaywrightError:
-                self._cdp = None
+                self._detach_screenshot_session()
         return self.page.screenshot(timeout=15000)
 
     @staticmethod
@@ -242,33 +251,44 @@ class GameBrowser:
         area = canvas.evaluate("element => element.getBoundingClientRect().toJSON()", timeout=1500)
         x, y, width, height = area["x"], area["y"], area["width"], area["height"]
         element = canvas
-        while True:
-            viewport = owner.evaluate("() => [innerWidth, innerHeight]")
-            if x < 0 or y < 0 or x + width > viewport[0] or y + height > viewport[1]:
-                raise CanvasLayoutChanged("game canvas is clipped; fit the whole game in the viewport")
-            hits = target is None or element.evaluate(
-                "(element, point) => element.ownerDocument.elementFromPoint(...point) === element",
-                [x + target[0] * width, y + target[1] * height],
-            )
+        try:
+            while True:
+                viewport = owner.evaluate("() => [innerWidth, innerHeight]")
+                if x < 0 or y < 0 or x + width > viewport[0] or y + height > viewport[1]:
+                    raise CanvasLayoutChanged("game canvas is clipped; fit the whole game in the viewport")
+                hits = target is None or element.evaluate(
+                    "(element, point) => element.ownerDocument.elementFromPoint(...point) === element",
+                    [x + target[0] * width, y + target[1] * height],
+                )
+                if element is not canvas:
+                    previous, element = element, canvas
+                    try:
+                        previous.dispose()
+                    except PlaywrightError:
+                        pass
+                if not hits:
+                    raise CanvasUnavailable("game canvas did not pass the click hit test")
+                parent = owner.parent_frame
+                if parent is None:
+                    break
+                element = owner.frame_element()
+                offsets = element.evaluate("""element => {
+                    const rect = element.getBoundingClientRect();
+                    const style = getComputedStyle(element);
+                    const sx = rect.width / element.offsetWidth;
+                    const sy = rect.height / element.offsetHeight;
+                    return [rect.left + (element.clientLeft + parseFloat(style.paddingLeft)) * sx,
+                            rect.top + (element.clientTop + parseFloat(style.paddingTop)) * sy, sx, sy];
+                }""")
+                dx, dy, sx, sy = offsets
+                x, y, width, height = dx + x * sx, dy + y * sy, width * sx, height * sy
+                owner = parent
+        finally:
             if element is not canvas:
-                element.dispose()
-            if not hits:
-                raise CanvasUnavailable("game canvas did not pass the click hit test")
-            parent = owner.parent_frame
-            if parent is None:
-                break
-            element = owner.frame_element()
-            offsets = element.evaluate("""element => {
-                const rect = element.getBoundingClientRect();
-                const style = getComputedStyle(element);
-                const sx = rect.width / element.offsetWidth;
-                const sy = rect.height / element.offsetHeight;
-                return [rect.left + (element.clientLeft + parseFloat(style.paddingLeft)) * sx,
-                        rect.top + (element.clientTop + parseFloat(style.paddingTop)) * sy, sx, sy];
-            }""")
-            dx, dy, sx, sy = offsets
-            x, y, width, height = dx + x * sx, dy + y * sy, width * sx, height * sy
-            owner = parent
+                try:
+                    element.dispose()
+                except PlaywrightError:
+                    pass
         if not all(map(math.isfinite, (x, y, width, height))) or width <= 0 or height <= 0:
             raise CanvasUnavailable("game canvas has no usable bounds")
         return x, y, width, height
