@@ -150,7 +150,7 @@ def _capture_maze_frame(browser: GameBrowser, *, in_progress: bool = False) -> t
 
 def _click_maze_frame(browser: GameBrowser, frame: Frame, point: tuple[float, float]) -> bool:
     try:
-        browser.click(frame, point)
+        browser.click(frame, point, hold_ms=80)
     except (CanvasLayoutChanged, CanvasNotReady):
         # Geometry and visibility checks run before the click is dispatched.
         return False
@@ -299,7 +299,7 @@ def run_training(
         while (category := run.current) is not None:
             try:
                 last_frame = browser.capture()
-            except CanvasNotReady:
+            except (CanvasNotReady, CanvasLayoutChanged):
                 if monotonic() >= run.deadline:
                     raise
                 run.previous = None
@@ -316,10 +316,18 @@ def run_training(
                 run.previous = None
                 sleep(0.4)
                 continue
+            before = deepcopy(run)
             click = run.observe(screen, monotonic())
             if click:
+                try:
+                    browser.click(last_frame, click.point, hold_ms=click.hold_ms)
+                except (CanvasNotReady, CanvasLayoutChanged):
+                    run = before
+                    run.previous = None
+                    hover_cleared_on = None
+                    browser.page.wait_for_timeout(400)
+                    continue
                 print(f"{category}: {click.detail}", flush=True)
-                browser.click(last_frame, click.point, hold_ms=click.hold_ms)
             if category in run.results:
                 print(f"{category}: {run.results[category]}", flush=True)
             sleep(0.4)

@@ -90,12 +90,12 @@ class BrowserTests(unittest.TestCase):
         resized = False
         restored = False
 
-        def resize_before_click(frame, point):
+        def resize_before_click(frame, point, *, hold_ms=0):
             nonlocal resized
             if not resized and canvas.get_attribute("data-steps") == "1":
                 resized = True
                 self.page.set_viewport_size({"width": 580, "height": 330})
-            click(frame, point)
+            click(frame, point, hold_ms=hold_ms)
 
         def restore_while_waiting(_):
             nonlocal restored

@@ -278,6 +278,28 @@ class GuiTests(unittest.TestCase):
         self.assertIn("已识别关卡开始按钮", self.app.detail.text())
         self.app.task = None
 
+    def test_cancel_pending_browser_start_ignores_late_prompt_and_blocks_restart(self):
+        from types import SimpleNamespace
+        host = SimpleNamespace(role="browser", operation="browser", stopping=False)
+        host.send = Mock(side_effect=lambda *_args: setattr(host, "stopping", True))
+        self.app.host = host
+        self.app.pending = ["training"]
+        self.app.set_busy(True)
+        self.app.stop()
+        host.send.assert_called_once_with("cancel")
+        self.assertIsNone(self.app.pending)
+        self.app.queue.put((host, {"type": "prompt", "text": "late login"}))
+        self.app.poll()
+        self.assertFalse(self.app.prompt_panel.isVisible())
+        with patch.object(self.app, "error") as error:
+            self.app.start("training")
+            error.assert_called_once()
+        self.app.queue.put((host, {"type": "exited", "code": 130}))
+        self.app.poll()
+        self.assertIsNone(self.app.host)
+        self.assertEqual(self.app.state.text(), "已取消")
+        self.assertTrue(self.app.preset_panel.isEnabled())
+
     def test_stop_blocked_worker_releases_lock_and_restores_gui(self):
         from muvluv_assistant import gui
         original_popen = subprocess.Popen

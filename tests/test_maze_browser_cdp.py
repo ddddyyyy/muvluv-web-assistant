@@ -103,7 +103,7 @@ class BrowserCdpTests(unittest.TestCase):
 
         game = SimpleNamespace(
             page=SimpleNamespace(wait_for_timeout=waits.append),
-            capture=capture, click=lambda frame, point: clicks.append(point),
+            capture=capture, click=lambda frame, point, **options: clicks.append(point),
         )
         vision = SimpleNamespace(
             scenes=[ready], finish_shop=False, shop_profile=None,

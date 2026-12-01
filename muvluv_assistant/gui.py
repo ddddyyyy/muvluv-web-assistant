@@ -598,7 +598,8 @@ class AssistantApp(QMainWindow):
             item.setChecked(key == name)
         if name in TASKS[:3]:
             self.active_function = name
-        self.primary_button.setText("停止任务" if self.task or self.pending else f"运行{self.active_function}")
+        busy = self.task or self.pending or (self.host and getattr(self.host, "stopping", False))
+        self.primary_button.setText("停止任务" if busy else f"运行{self.active_function}")
         self.primary_button.setEnabled(True)
         self.scroll.verticalScrollBar().setValue(0)
 
@@ -896,7 +897,7 @@ class AssistantApp(QMainWindow):
         self.scheme_tabs.removeTab(index)
 
     def toggle_run(self):
-        if self.task or self.pending:
+        if self.task or self.pending or (self.host and getattr(self.host, "stopping", False)):
             self.stop()
         else:
             self.start_current()
@@ -1062,7 +1063,7 @@ class AssistantApp(QMainWindow):
             self.start(name)
 
     def start(self, task):
-        if self.task or self.pending:
+        if self.task or self.pending or (self.host and getattr(self.host, "stopping", False)):
             self.error("任务运行中", "请先停止当前任务。")
             return
         try:
@@ -1100,13 +1101,15 @@ class AssistantApp(QMainWindow):
         self.stop_button.setEnabled(busy)
 
     def stop(self):
+        had_pending = self.pending is not None
         self.pending = None
-        if self.task:
+        worker = self.task or (self.host if had_pending or getattr(self.host, "stopping", False) else None)
+        self.prompt_worker = None
+        self.prompt_panel.hide()
+        if worker:
             self.state.setText("正在停止")
             self.detail.setText("正在取消任务，未响应时将在 3 秒后结束执行进程")
-            self.prompt_worker = None
-            self.prompt_panel.hide()
-            self.task.send("cancel")
+            worker.send("cancel")
         else:
             self.state.setText("已取消")
             self.set_busy(False)
@@ -1196,10 +1199,14 @@ class AssistantApp(QMainWindow):
                 elif kind == "exited":
                     if worker is self.host:
                         self.host = None
+                        if getattr(worker, "stopping", False) and not self.task:
+                            self.state.setText("已取消")
+                            self.detail.setText("启动等待已取消。游戏浏览器保留。")
+                            self.set_busy(False)
                         if event["code"] != 0:
                             self.host_ready = False
                             self.host_profile = None
-                            self.browser_state.setText("●  浏览器启动失败")
+                            self.browser_state.setText("●  启动等待已取消" if getattr(worker, "stopping", False) else "●  浏览器启动失败")
                         if self.pending and event["code"] != 0:
                             self.pending = None
                             self.state.setText("浏览器启动失败")

@@ -78,6 +78,10 @@ class MazeRun:
         self.previous: Scene | None = None
         self.settlement: Scene | None = None
         self.finished: Decision | None = None
+        self.popup_name = None
+        self.popup_attempts = 0
+        self.popup_retry_at = 0.0
+        self.popup_deadline = 0.0
 
     def observe(self, observation: Observation, now: float) -> Decision:
         if self.finished:
@@ -101,12 +105,26 @@ class MazeRun:
         if scene and scene.kind is Kind.POPUP:
             if not stable or observation.point is None:
                 return Decision("wait")
+            if self.popup_name != scene.name:
+                self.popup_name = scene.name
+                self.popup_attempts = 0
+                self.popup_deadline = now + scene.timeout
+            if now >= self.popup_deadline:
+                return Decision("stop", f"popup did not close: {scene.name}")
+            if self.popup_attempts >= 3 or now < self.popup_retry_at:
+                return Decision("wait")
+            self.popup_attempts += 1
+            self.popup_retry_at = now + 3
             if self.deadline is not None:
                 self.deadline = max(self.deadline, now + scene.timeout)
             if self.retry_at is not None:
                 self.retry_at = max(self.retry_at, now + (scene.retry_delay or scene.timeout))
             self.previous = None
             return Decision("click", scene.name, observation.point)
+
+        if scene and scene.kind is not Kind.WAIT:
+            self.popup_name = None
+            self.popup_retry_at = 0.0
 
         if self.pending:
             decision = self._transition(observation, stable, now)

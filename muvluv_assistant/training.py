@@ -111,7 +111,7 @@ class TrainingVision:
 class TrainingClick:
     point: Point
     detail: str
-    hold_ms: int = 0
+    hold_ms: int = 80
 
 
 # Each navigation action waits for its expected screen.
@@ -142,6 +142,12 @@ class TrainingRun:
         self.continue_screen: str | None = None
         self.continue_attempts = 0
         self.continue_at = 0.0
+        self.navigation_source = None
+        self.navigation_click = None
+        self.navigation_attempts = 0
+        self.navigation_retry_at = 0.0
+        self.notice_attempts = 0
+        self.notice_retry_at = 0.0
 
     @property
     def current(self) -> str | None:
@@ -149,13 +155,21 @@ class TrainingRun:
         return self.types[position] if position < len(self.types) else None
 
     def _move(self, phase: str, now: float) -> None:
+        self.navigation_source = None
         self.phase = phase
         self.previous = None
         self.deadline = now + (240 if phase == "battle" else 30)
 
     def _click(self, phase: str, now: float, point: Point, detail: str) -> TrainingClick:
+        source = self.previous
         self._move(phase, now)
-        return TrainingClick(point, detail)
+        click = TrainingClick(point, detail)
+        if phase != "next-stage":
+            self.navigation_source = source
+            self.navigation_click = click
+            self.navigation_attempts = 1
+            self.navigation_retry_at = now + 3
+        return click
 
     def observe(self, screen: TrainingScreen, now: float) -> TrainingClick | None:
         current = self.current
@@ -169,9 +183,23 @@ class TrainingRun:
             return None
 
         if screen.name == "notice" and screen.button:
-            self.deadline = max(self.deadline, now + 30)
-            self.previous = None
+            if self.notice_attempts >= 3 or now < self.notice_retry_at:
+                return None
+            self.notice_attempts += 1
+            self.notice_retry_at = now + 3
             return TrainingClick(screen.button, "close notice")
+        if screen.name != "unknown":
+            self.notice_attempts = 0
+        if self.navigation_source is not None:
+            if screen == self.navigation_source:
+                if self.navigation_attempts < 3 and now >= self.navigation_retry_at:
+                    self.navigation_attempts += 1
+                    self.navigation_retry_at = now + 3
+                    click = self.navigation_click
+                    return TrainingClick(click.point, "retry " + click.detail, click.hold_ms)
+                return None
+            if screen.name != "unknown":
+                self.navigation_source = None
 
         if self.phase in ("menu", "open-menu", "return", "defeat-home") and screen.name == "menu":
             if self.pending_result:

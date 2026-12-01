@@ -1,10 +1,60 @@
 import unittest
+from itertools import count
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from muvluv_assistant.__main__ import parse_args
 from muvluv_assistant.training import TRAINING_TYPES, TrainingRun, TrainingScreen
 
 
 class TrainingRunTest(unittest.TestCase):
+    def test_layout_change_before_dispatch_resamples_instead_of_losing_action(self):
+        from muvluv_assistant.__main__ import run_training
+        from muvluv_assistant.browser import CanvasLayoutChanged, CanvasUnavailable
+        browser = Mock()
+        browser.capture.return_value = SimpleNamespace(image=None)
+        browser.click.side_effect = [CanvasLayoutChanged("moved before dispatch"), CanvasUnavailable("end probe")]
+        vision = Mock()
+        vision.observe.return_value = TrainingScreen("menu", cards={"smart": ((40, 40), False)})
+        with patch("muvluv_assistant.__main__.sleep"), patch("muvluv_assistant.__main__.monotonic", side_effect=count()):
+            self.assertEqual(run_training(browser, vision, ("smart",), None), 1)
+        self.assertEqual(browser.click.call_count, 2)
+        self.assertGreaterEqual(browser.capture.call_count, 6)
+
+    def test_missed_navigation_and_sortie_retry_with_fixed_deadline(self):
+        run = TrainingRun(("smart",), 0)
+        menu = TrainingScreen("menu", cards={"smart": ((40, 40), False)})
+        run.observe(menu, 1)
+        self.assertEqual(run.observe(menu, 2).detail, "open training")
+        deadline = run.deadline
+        self.assertIsNone(run.observe(menu, 3))
+        self.assertIn("retry", run.observe(menu, 5).detail)
+        self.assertIn("retry", run.observe(menu, 8).detail)
+        self.assertIsNone(run.observe(menu, 11))
+        self.assertEqual(run.deadline, deadline)
+        prepare = TrainingScreen("prepare", button=(90, 90))
+        run.phase = "prepare"
+        run.observe(prepare, 12)
+        self.assertEqual(run.observe(prepare, 13).detail, "start battle")
+        deadline = run.deadline
+        self.assertIsNone(run.observe(prepare, 14))
+        self.assertIn("retry", run.observe(prepare, 16).detail)
+        self.assertIn("retry", run.observe(prepare, 19).detail)
+        self.assertIsNone(run.observe(prepare, 22))
+        self.assertEqual(run.deadline, deadline)
+
+    def test_notice_cannot_extend_training_forever(self):
+        run = TrainingRun(("smart",), 0)
+        notice = TrainingScreen("notice", button=(90, 90))
+        run.observe(notice, 1)
+        deadline = run.deadline
+        for now in (2, 5, 8):
+            self.assertEqual(run.observe(notice, now).detail, "close notice")
+        self.assertIsNone(run.observe(notice, 11))
+        self.assertEqual(run.deadline, deadline)
+        with self.assertRaises(TimeoutError):
+            run.observe(notice, deadline)
+
     def test_cli_default_and_selected_order(self):
         self.assertEqual(parse_args(["training"]).types, TRAINING_TYPES)
         self.assertEqual(parse_args(["training", "--types", "cute", "smart"]).types, ["cute", "smart"])

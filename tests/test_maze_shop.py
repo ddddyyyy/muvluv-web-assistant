@@ -30,6 +30,20 @@ def matches(*found):
 
 
 class ShopTests(unittest.TestCase):
+    def test_missed_tab_retries_without_extending_deadline_or_buying(self):
+        sweep = ShopSweep(PROFILE)
+        frame = matches("daily-off")
+        sweep.observe(frame, 0)
+        self.assertEqual(sweep.observe(frame, .5).kind, "tab")
+        deadline = sweep.tab_deadline
+        self.assertEqual(sweep.observe(frame, 3.5).kind, "wait")
+        self.assertEqual(sweep.observe(frame, 4).kind, "tab")
+        self.assertEqual(sweep.observe(frame, 7).kind, "wait")
+        self.assertEqual(sweep.observe(frame, 7.5).kind, "tab")
+        self.assertEqual(sweep.tab_deadline, deadline)
+        self.assertEqual(sweep.observe(frame, deadline).kind, "stop")
+        self.assertEqual(sweep.index, 0)
+
     def setUp(self):
         self.sweep = ShopSweep(PROFILE)
         self.now = 100

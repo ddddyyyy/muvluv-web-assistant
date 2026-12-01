@@ -15,6 +15,17 @@ LOAD = Scene("loading", Kind.WAIT, ("loading",))
 
 
 class MazeTests(unittest.TestCase):
+    def test_stuck_popup_has_bounded_clicks_and_own_deadline(self):
+        run = MazeRun(1)
+        popup = Scene("notice", Kind.POPUP, ("popup",), "close", timeout=12)
+        observation = Observation(popup, (25, 40))
+        run.observe(observation, 0)
+        clicks = 0
+        for now in range(1, 13):
+            clicks += run.observe(observation, now).action == "click"
+        self.assertEqual(clicks, 3)
+        self.assertEqual(run.observe(observation, 13).action, "stop")
+
     def setUp(self):
         self.run = MazeRun(2)
         self.now = 100.0

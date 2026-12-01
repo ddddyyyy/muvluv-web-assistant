@@ -77,6 +77,8 @@ class ShopSweep:
         self.last_action: ShopAction | None = None
         self.selected_by: Tab | None = None
         self.tab_deadline = 0.0
+        self.tab_retry_at = 0.0
+        self.tab_retries = 0
         self.next_click = 0.0
         self.unmarked_since: float | None = None
 
@@ -87,6 +89,16 @@ class ShopSweep:
             if matches[self.selected_by.selected] is None:
                 if now >= self.tab_deadline:
                     return ShopAction("stop", "shop tab did not open")
+                tab = self.selected_by
+                point = matches[tab.available] if tab.available else None
+                if (point is not None and self.tab_retries < 2 and now >= self.tab_retry_at
+                        and not (tab.locked and matches[tab.locked] is not None)):
+                    action = self._confirm(ShopAction("tab", "retry shop tab", point), now)
+                    if action.kind == "tab":
+                        self.tab_retries += 1
+                        self.tab_retry_at = now + 3
+                    return action
+                self.last_action = None
                 return ShopAction("wait", "waiting for selected shop tab")
             self.selected_by = None
 
@@ -106,6 +118,8 @@ class ShopSweep:
                 if action.kind == "tab":
                     self.selected_by = tab
                     self.tab_deadline = now + 8
+                    self.tab_retry_at = now + 3
+                    self.tab_retries = 0
                 return action
             else:
                 action = self._purchase(page, matches, now)
