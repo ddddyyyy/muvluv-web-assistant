@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / ".local/gui.json"
 CANCEL_GRACE_SECONDS = 3
 TASKS = ("迷宫周回", "模拟训练", "通用推图", "诊断工具", "设置")
-PAGES = ("方案信息", *TASKS[:3], "运行", "日志", *TASKS[3:])
+PAGES = ("方案信息", *TASKS[:3], "运行", *TASKS[3:])
 GLOBAL_FIELDS = {"profile", "browser", "failure_enabled", "failure_dir"}
 MATERIALS = ("aggressive", "smart", "shy", "cute", "comical", "clever")
 TYPES = ("all", "aggressive", "smart", "shy", "cute")
@@ -457,11 +457,12 @@ class AssistantApp(QMainWindow):
         scroll.setWidget(form)
         right_layout.addWidget(scroll, 1)
         self.build_runtime(self.page_layouts["运行"])
-        logs = self.page_layouts["日志"]
+        logs = self.page_layouts["运行"]
         actions = QHBoxLayout()
+        actions.addWidget(label("运行日志", "section"))
+        actions.addStretch()
         actions.addWidget(button("复制日志", self.copy_log))
         actions.addWidget(button("清空日志", self.log.clear))
-        actions.addStretch()
         logs.addLayout(actions)
         logs.addWidget(self.log, 1)
         self.active_function = TASKS[0]
@@ -638,7 +639,6 @@ class AssistantApp(QMainWindow):
         heading = QHBoxLayout()
         heading.addWidget(label("本次运行", "section"))
         heading.addStretch()
-        heading.addWidget(button("复制日志", self.copy_log, quiet=True))
         layout.addLayout(heading)
         self.state = label("待开始")
         self.detail = label("选择任务并开始", "muted")
@@ -670,12 +670,14 @@ class AssistantApp(QMainWindow):
         parent.addWidget(panel)
 
     def show_page(self, name):
+        if name == "日志":
+            name = "运行"
         self.current = name
         self.heading.setText(name)
         descriptions = {"迷宫周回": "使用游戏当前区域和阵容", "模拟训练": "按选定顺序挑战各属性项目",
                         "通用推图": "推进当前主线或活动", "诊断工具": "采集画布、裁剪模板与检查识别",
                         "设置": "浏览器、诊断与扩展", "方案信息": "每个方案保存各功能的详细设置",
-                        "运行": "本次任务与需要你操作的提示", "日志": "任务输出与停止原因"}
+                        "运行": "任务状态、操作提示与实时日志"}
         self.subtitle.setText(descriptions[name])
         for key, page in self.pages.items():
             page.setVisible(key == name)
@@ -721,7 +723,8 @@ class AssistantApp(QMainWindow):
                 self.orders[f"daily_{report}"].restore({"order": order, "selected": order})
         for report in ("i", "ii"):
             self.update_purchase(report)
-        self.show_page(data.get("page") if data.get("page") in self.pages else TASKS[0])
+        page = "运行" if data.get("page") == "日志" else data.get("page")
+        self.show_page(page if page in self.pages else TASKS[0])
 
     def load(self):
         try:
