@@ -531,7 +531,7 @@ class AssistantApp(QMainWindow):
         row = QHBoxLayout()
         row.setSpacing(12)
         row.addWidget(self.field("rounds", "周回次数", "2"), 1)
-        row.addWidget(self.field("mode", "启动方式", "自动进入", ("自动进入", "手动准备", "接管当前探索")), 1)
+        row.addWidget(self.field("mode", "启动方式", "自动进入", ("自动进入", "手动准备")), 1)
         maze.addLayout(row)
         self.resume_maze_button = button("继续迷宫探索", self.resume_maze)
         maze.addWidget(self.resume_maze_button)
@@ -1039,7 +1039,7 @@ class AssistantApp(QMainWindow):
             self.host_profile = None
         return ["--profile", self.get("profile"), "--browser", self.get("browser")]
 
-    def command(self, task):
+    def command(self, task, *, resume_maze=False):
         args = [task]
         if task in {"maze", "training", "progress", "capture"}:
             args += self.common_args()
@@ -1048,7 +1048,7 @@ class AssistantApp(QMainWindow):
             if number < 1:
                 raise ValueError("周回次数必须大于零")
             args += ["--rounds", str(number)]
-            mode = self.get("mode")
+            mode = "接管当前探索" if resume_maze else self.get("mode")
             if mode != "手动准备":
                 args += ["--auto-enter" if mode == "自动进入" else "--resume"]
             if self.get("floor"):
@@ -1146,20 +1146,19 @@ class AssistantApp(QMainWindow):
     def resume_maze(self):
         if self.task or self.pending or (self.host and getattr(self.host, "stopping", False)):
             return
-        self.set_field("mode", "接管当前探索")
-        self.start("maze")
+        self.start("maze", resume_maze=True)
 
     def start_current(self):
         name = {"迷宫周回": "maze", "模拟训练": "training", "通用推图": "progress"}.get(self.active_function)
         if name:
             self.start(name)
 
-    def start(self, task):
+    def start(self, task, *, resume_maze=False):
         if self.task or self.pending or (self.host and getattr(self.host, "stopping", False)):
             self.error("任务运行中", "请先停止当前任务。")
             return
         try:
-            args = self.command(task)
+            args = self.command(task, resume_maze=resume_maze)
             if not self.save():
                 return
             if task in {"maze", "training", "progress", "capture"} and not self.host_ready:
