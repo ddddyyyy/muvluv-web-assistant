@@ -513,11 +513,33 @@ class GuiTests(unittest.TestCase):
         self.app.queue.put((worker, {"type": "finished", "code": 0, "cancelled": False}))
         self.app.queue.put((worker, {"type": "exited", "code": 0}))
         self.app.poll()
-        self.assertIn("已就绪", self.app.browser_state.text())
+        self.assertEqual(self.app.browser_state.text(), "●  游戏已连接")
         self.assertIs(self.app.task, active)
         self.assertEqual(self.app.log.toPlainText(), before)
         self.assertIsNone(self.app.monitor)
         self.app.task = None
+
+    def test_header_tracks_game_connection_next_to_save_controls(self):
+        from types import SimpleNamespace
+        worker = SimpleNamespace(role="monitor", send=Mock())
+        self.app.monitor = worker
+        self.app.monitor_profile = str(Path(self.app.get("profile")).resolve()), self.app.get("browser")
+        for ready, expected in [(False, "浏览器已连接 · 等待游戏"), (True, "游戏已连接")]:
+            self.app.queue.put((worker, {"type": "browser_status", "ready": ready}))
+            self.app.poll()
+            self.assertEqual(self.app.browser_state.text(), "●  " + expected)
+        for width in (1040, 700):
+            self.app.resize(width, 860)
+            self.application.processEvents()
+            gap = self.app.save_button.x() - self.app.save_state.geometry().right() - 1
+            self.assertEqual(gap, self.app.save_button.parentWidget().layout().spacing())
+            self.assertLessEqual(self.app.save_state.width(), self.app.save_state.sizeHint().width())
+        self.app.set_field("profile", "")
+        self.app.queue.put((worker, {"type": "browser_status", "ready": True}))
+        self.app.queue.put((worker, {"type": "exited", "code": 130}))
+        self.app.poll()
+        self.assertFalse(self.app.host_ready)
+        self.assertIn("未选择浏览器目录", self.app.browser_state.text())
 
     def test_background_monitor_reuses_worker_and_switches_profile_once(self):
         from types import SimpleNamespace

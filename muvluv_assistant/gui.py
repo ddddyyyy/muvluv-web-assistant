@@ -47,7 +47,7 @@ QLabel { background: transparent; }
 QLabel#brand { font: italic bold 21px Arial; color: #151e2f; }
 QLabel#title { font-size: 23px; font-weight: 700; }
 QLabel#section { font-size: 15px; font-weight: 600; }
-QLabel#muted { color: #5a6c85; }
+QLabel#muted, QLabel#saveStatus { color: #5a6c85; }
 QLabel#connection { color: #4e6380; font-size: 13px; }
 QPushButton, QToolButton[disclosure="true"] {
     min-height: 36px; padding: 0 13px; color: #36475e;
@@ -470,7 +470,8 @@ class AssistantApp(QMainWindow):
         header_layout.addStretch()
         self.browser_state = label("●  浏览器未检查", "connection")
         header_layout.addWidget(self.browser_state)
-        self.save_state = label("已保存", "muted")
+        self.save_state = label("已保存", "saveStatus")
+        self.save_state.setToolTip("当前方案与共享设置的保存状态")
         header_layout.addWidget(self.save_state)
         self.save_button = button("保存修改", self.save)
         header_layout.addWidget(self.save_button)
@@ -867,6 +868,8 @@ class AssistantApp(QMainWindow):
         for widget in self.fields.values():
             signal = widget.currentTextChanged if isinstance(widget, QComboBox) else widget.textChanged
             signal.connect(self.mark_changed)
+        self.fields["profile"].textChanged.connect(self.browser_settings_changed)
+        self.fields["browser"].currentTextChanged.connect(self.browser_settings_changed)
         for picker in self.orders.values():
             picker.listbox.itemSelectionChanged.connect(self.mark_changed)
             picker.listbox.model().rowsInserted.connect(self.mark_changed)
@@ -1260,6 +1263,14 @@ class AssistantApp(QMainWindow):
         except (ValueError, OSError) as exc:
             self.error("检查失败", exc)
 
+    def browser_settings_changed(self):
+        self.host_ready = False
+        self.host_profile = None
+        self.browser_state.setText("●  浏览器待检查" if self.get("profile") else "●  未选择浏览器目录")
+        if self.monitor and not getattr(self.monitor, "stopping", False):
+            self.monitor.send("cancel")
+            self.monitor.stopping = True
+
     def inspect_background(self):
         if self.closing or not self.get("profile"):
             return
@@ -1278,7 +1289,7 @@ class AssistantApp(QMainWindow):
     def update_browser_status(self, ready):
         self.host_ready = True
         self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
-        self.browser_state.setText("●  游戏画布已就绪" if ready else "●  Chrome 已连接 · 等待游戏")
+        self.browser_state.setText("●  游戏已连接" if ready else "●  浏览器已连接 · 等待游戏")
 
     def resume_maze(self):
         if self.task or self.pending or (self.host and getattr(self.host, "stopping", False)):
@@ -1408,12 +1419,15 @@ class AssistantApp(QMainWindow):
                 if getattr(worker, "stopping", False) and kind in {"prompt", "task_status", "browser_status", "browser_ready"}:
                     continue
                 if worker.role == "monitor":
+                    if worker is not self.monitor:
+                        continue
                     current = str(Path(self.get("profile")).resolve()), self.get("browser")
                     if self.monitor_profile == current:
                         if kind == "browser_status":
                             self.update_browser_status(event["ready"])
                         elif kind == "exited" and event["code"] != 0 and not self.closing:
                             self.host_ready = False
+                            self.host_profile = None
                             self.browser_state.setText("●  浏览器未连接")
                     if kind == "exited":
                         self.monitor = None
@@ -1425,10 +1439,11 @@ class AssistantApp(QMainWindow):
                 elif kind == "browser_status":
                     self.update_browser_status(event["ready"])
                     if worker is self.task:
-                        self.detail.setText("游戏画布已就绪" if event["ready"] else "等待游戏画布加载")
+                        self.detail.setText("游戏已连接" if event["ready"] else "等待游戏加载")
                 elif kind == "browser_ready":
+                    if not self.host_ready:
+                        self.browser_state.setText("●  浏览器已连接 · 等待游戏")
                     self.host_ready = True
-                    self.browser_state.setText("●  Chrome 已连接")
                     if self.pending and not self.closing:
                         args, self.pending = self.pending, None
                         self.start_worker(args)
