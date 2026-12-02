@@ -580,7 +580,11 @@ class AssistantApp(QMainWindow):
         actions_layout = QHBoxLayout(self.action_bar)
         actions_layout.setContentsMargins(16, 8, 16, 8)
         actions_layout.setSpacing(8)
-        self.browser_state = label("●  浏览器未检查", "connection")
+        self.connection_dot = QLabel()
+        self.connection_dot.setFixedSize(8, 8)
+        actions_layout.addWidget(self.connection_dot)
+        self.browser_state = label("", "connection")
+        self.set_connection_status("浏览器未检查")
         self.browser_state.setWordWrap(True)
         actions_layout.addWidget(self.browser_state)
         actions_layout.addStretch()
@@ -1334,7 +1338,7 @@ class AssistantApp(QMainWindow):
             self.host = Worker(["browser", *common], self.queue, "browser")
             self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
             self.host_ready = False
-            self.browser_state.setText("●  浏览器启动中")
+            self.set_connection_status("浏览器启动中")
         except (ValueError, OSError) as exc:
             self.pending = None
             self.state.setText("启动失败")
@@ -1347,7 +1351,7 @@ class AssistantApp(QMainWindow):
             return
         try:
             self.common_args()
-            self.browser_state.setText("●  正在检查连接")
+            self.set_connection_status("正在检查连接")
             self.inspect_background()
             if self.monitor and not getattr(self.monitor, "stopping", False):
                 self.monitor.send("refresh")
@@ -1357,7 +1361,7 @@ class AssistantApp(QMainWindow):
     def browser_settings_changed(self):
         self.host_ready = False
         self.host_profile = None
-        self.browser_state.setText("●  浏览器待检查" if self.get("profile") else "●  未选择浏览器目录")
+        self.set_connection_status("浏览器待检查" if self.get("profile") else "未选择浏览器目录")
         if self.monitor and not getattr(self.monitor, "stopping", False):
             self.monitor.send("cancel")
             self.monitor.stopping = True
@@ -1375,12 +1379,18 @@ class AssistantApp(QMainWindow):
             self.monitor_profile = current
             self.monitor = Worker(["monitor", self.get("profile")], self.queue, "monitor")
         except OSError:
-            self.browser_state.setText("●  状态检查暂不可用")
+            self.set_connection_status("状态检查暂不可用")
+
+    def set_connection_status(self, text, state="pending"):
+        colors = {"pending": "#758398", "connected": "#16804a", "disconnected": "#bf3945"}
+        self.connection_dot.setStyleSheet(f"background-color: {colors[state]}; border-radius: 4px;")
+        self.browser_state.setText(text)
 
     def update_browser_status(self, ready):
         self.host_ready = True
         self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
-        self.browser_state.setText("●  游戏已连接" if ready else "●  浏览器已连接 · 等待游戏")
+        self.set_connection_status("游戏已连接" if ready else "浏览器已连接 · 等待游戏",
+                                   "connected" if ready else "disconnected")
 
     def resume_maze(self):
         if self.task or self.pending or (self.host and getattr(self.host, "stopping", False)):
@@ -1465,7 +1475,7 @@ class AssistantApp(QMainWindow):
         try:
             self.task = Worker(["close-browser", self.get("profile")], self.queue, "task")
             self.set_busy(True)
-            self.browser_state.setText("●  正在关闭浏览器")
+            self.set_connection_status("正在关闭浏览器")
         except OSError as exc:
             self.error("关闭失败", exc)
 
@@ -1520,7 +1530,7 @@ class AssistantApp(QMainWindow):
                         elif kind == "exited" and event["code"] != 0 and not self.closing:
                             self.host_ready = False
                             self.host_profile = None
-                            self.browser_state.setText("●  浏览器未连接")
+                            self.set_connection_status("浏览器未连接", "disconnected")
                     if kind == "exited":
                         self.monitor = None
                     continue
@@ -1534,7 +1544,7 @@ class AssistantApp(QMainWindow):
                         self.detail.setText("游戏已连接" if event["ready"] else "等待游戏加载")
                 elif kind == "browser_ready":
                     if not self.host_ready:
-                        self.browser_state.setText("●  浏览器已连接 · 等待游戏")
+                        self.set_connection_status("浏览器已连接 · 等待游戏")
                     self.host_ready = True
                     if self.pending and not self.closing:
                         args, self.pending = self.pending, None
@@ -1554,7 +1564,10 @@ class AssistantApp(QMainWindow):
                         if event["code"] != 0:
                             self.host_ready = False
                             self.host_profile = None
-                            self.browser_state.setText("●  启动等待已取消" if getattr(worker, "stopping", False) else "●  浏览器启动失败")
+                            if getattr(worker, "stopping", False):
+                                self.set_connection_status("启动等待已取消")
+                            else:
+                                self.set_connection_status("浏览器启动失败", "disconnected")
                         if self.pending and event["code"] != 0:
                             self.pending = None
                             self.state.setText("浏览器启动失败")
@@ -1568,17 +1581,17 @@ class AssistantApp(QMainWindow):
                         if getattr(worker, "forced", False):
                             self.host_ready = False
                             self.host_profile = None
-                            self.browser_state.setText("●  任务已停止 · 待检查浏览器")
+                            self.set_connection_status("任务已停止 · 待检查浏览器")
                             if self.monitor:
                                 self.monitor.send("cancel")
                         self.set_busy(False)
                         if worker.operation == "inspect" and event["code"] != 0:
                             self.host_ready = False
-                            self.browser_state.setText("●  连接检查失败")
+                            self.set_connection_status("连接检查失败", "disconnected")
                         if worker.operation == "close-browser" and event["code"] == 0:
                             self.host_ready = False
                             self.host_profile = None
-                            self.browser_state.setText("●  浏览器已关闭")
+                            self.set_connection_status("浏览器已关闭", "disconnected")
                     if worker is self.prompt_worker:
                         self.prompt_worker = None
                         self.prompt_panel.hide()

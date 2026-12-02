@@ -513,7 +513,7 @@ class GuiTests(unittest.TestCase):
         self.app.queue.put((worker, {"type": "finished", "code": 0, "cancelled": False}))
         self.app.queue.put((worker, {"type": "exited", "code": 0}))
         self.app.poll()
-        self.assertEqual(self.app.browser_state.text(), "●  游戏已连接")
+        self.assertEqual(self.app.browser_state.text(), "游戏已连接")
         self.assertIs(self.app.task, active)
         self.assertEqual(self.app.log.toPlainText(), before)
         self.assertIsNone(self.app.monitor)
@@ -527,7 +527,16 @@ class GuiTests(unittest.TestCase):
         for ready, expected in [(False, "浏览器已连接 · 等待游戏"), (True, "游戏已连接")]:
             self.app.queue.put((worker, {"type": "browser_status", "ready": ready}))
             self.app.poll()
-            self.assertEqual(self.app.browser_state.text(), "●  " + expected)
+            self.assertEqual(self.app.browser_state.text(), expected)
+            self.assertIn("#16804a" if ready else "#bf3945", self.app.connection_dot.styleSheet())
+        self.app.queue.put((worker, {"type": "exited", "code": 1}))
+        self.app.poll()
+        self.assertEqual(self.app.browser_state.text(), "浏览器未连接")
+        self.assertIn("#bf3945", self.app.connection_dot.styleSheet())
+        self.app.monitor = worker
+        self.app.queue.put((worker, {"type": "browser_status", "ready": True}))
+        self.app.poll()
+        self.assertIn("#16804a", self.app.connection_dot.styleSheet())
         for width in (1040, 700):
             self.app.resize(width, 860)
             self.application.processEvents()
