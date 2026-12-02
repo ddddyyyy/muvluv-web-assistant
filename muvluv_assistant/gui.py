@@ -49,23 +49,32 @@ QLabel#title { font-size: 23px; font-weight: 700; }
 QLabel#section { font-size: 15px; font-weight: 600; }
 QLabel#muted { color: #5a6c85; }
 QLabel#connection { color: #4e6380; font-size: 13px; }
-QPushButton { min-height: 36px; padding: 0 14px; border: 1px solid #d8dfeb;
-              border-radius: 6px; background: white; }
-QPushButton:hover { background: #f0f6fa; border-color: #b4cede; }
-QPushButton:pressed { background: #e1edf6; }
-QPushButton:focus { border-color: #1468a0; }
-QPushButton:disabled { color: #97a1b0; border-color: #e4e9f1; background: #fafbfe; }
-QPushButton[primary="true"] { background: #151e2f; border: 0; border-left: 4px solid #fa3c8c; border-radius: 2px; color: white; font-weight: 600; }
-QPushButton[primary="true"]:hover { background: #10577f; }
-QPushButton[primary="true"]:disabled { background: #c2d7e5; border-color: #c2d7e5; }
-QPushButton[nav="true"] { text-align: left; border: 0; border-radius: 6px;
-                         background: transparent; color: #20314b; padding: 0 12px; }
-QPushButton[nav="true"]:hover { background: #e5e9f5; }
-QPushButton[nav="true"]:checked { background: #1264a8; border-left: 4px solid #0096ff; border-radius: 2px; color: white; }
+QPushButton, QToolButton[disclosure="true"] {
+    min-height: 36px; padding: 0 13px; color: #36475e;
+    border: 1px solid #adb9d2; border-bottom: 2px solid #d39abd; border-radius: 7px;
+    background: qlineargradient(x1:0,y1:0,x2:0.25,y2:1,stop:0 white,stop:1 #f5f8ff);
+}
+QPushButton:hover, QToolButton[disclosure="true"]:hover { background: #e9f6ff; border-color: #77bced; }
+QPushButton:pressed, QToolButton[disclosure="true"]:pressed { background: #cee9fa; border-color: #7599b6; }
+QPushButton:focus, QToolButton[disclosure="true"]:focus { border-color: #07518b; }
+QPushButton:disabled { color: #8996a8; border-color: #d6deea; background: #f2f4f8; }
+QPushButton[primary="true"] { color: white; font-weight: 600; border-color: #0863a0; border-bottom-color: #e98fb9;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #087dbf,stop:1 #05578f); }
+QPushButton[primary="true"]:hover { background: #007cca; }
+QPushButton[primary="true"]:pressed { background: #084d7d; }
+QPushButton[primary="true"]:focus { border-color: #112f4a; }
+QPushButton[primary="true"]:disabled { color: #64748a; background: #e1e8f0; border-color: #ccd6e0; }
+QPushButton[nav="true"] { text-align: left; border: 1px solid transparent;
+                         background: transparent; color: #36475e; padding: 0 12px; }
+QPushButton[nav="true"]:hover { background: #eef8ff; border-color: #c6e1f2; }
+QPushButton[nav="true"]:checked { background: #dff2ff; border-color: #77bced; border-left: 4px solid #007cca; color: #07518b; font-weight: 600; padding-left: 9px; }
+QPushButton[nav="true"]:pressed { background: #cce8fa; }
+QPushButton[nav="true"]:focus { border-color: #07518b; }
 QPushButton[quiet="true"] { border: 0; color: #5c6780; padding: 0 8px; }
 QLineEdit, QComboBox { min-height: 36px; border: 1px solid #d4ddec;
                        border-radius: 6px; padding: 0 10px; background: white; selection-background-color: #e1edf6; }
 QLineEdit:focus, QComboBox:focus { border-color: #1468a0; }
+QComboBox:hover:enabled { border-color: #77bced; }
 QComboBox::drop-down { border: 0; width: 24px; }
 QComboBox::down-arrow { image: url("$CHEVRON"); width: 10px; height: 6px; }
 QComboBox QAbstractItemView { background: white; selection-background-color: #e1edf6; selection-color: #125e91; }
@@ -73,7 +82,7 @@ QListWidget, QPlainTextEdit { border: 1px solid #e0e6f0; border-radius: 6px;
                             background: white; padding: 6px; selection-background-color: #e1edf6; }
 QListWidget::item { min-height: 26px; padding: 0 6px; border-radius: 3px; }
 QListWidget::item:selected { background: #e1edf6; color: #125e91; }
-QToolButton { border: 0; min-height: 28px; text-align: left; }
+QToolButton[disclosure="true"]:checked { color: #07518b; background: #e9f6ff; }
 QFrame#runtime { border-top: 1px solid #d6dfec; }
 QScrollArea { border: 0; }
 QScrollBar:vertical { background: #f3f5fa; width: 8px; margin: 0; }
@@ -81,10 +90,16 @@ QScrollBar::handle:vertical { background: #cdd5e3; border-radius: 4px; min-heigh
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 QTabWidget::pane { border: 0; border-top: 1px solid #dce3ef; }
-QTabBar::tab { padding: 8px 14px; color: #5a6c85; border-bottom: 2px solid transparent; }
-QTabBar::tab:selected { color: #1468a0; border-bottom: 2px solid #1468a0; }
-QTabBar#schemes::tab:selected { background: #151e2f; color: white; border-bottom: 3px solid #0096ff; }
-""".replace("$CHEVRON", (Path(__file__).parent / "assets/gui/chevron.svg").as_posix())
+QTabBar::tab { margin: 2px 3px 3px 0; padding: 6px 12px; color: #485975; background: #f6f8fc;
+               border: 1px solid #c1cbe0; border-bottom: 2px solid #b5c2d6; border-radius: 7px; }
+QTabBar::tab:hover { color: #07518b; background: #e9f6ff; border-color: #77bced; }
+QTabBar::tab:selected { color: #07518b; background: #e0f3ff; border-color: #77bced; border-bottom-color: #007cca; }
+QTabBar#schemes::tab:selected { font-weight: 600; border-bottom-color: #d784b0; }
+QTabBar::tab:disabled { background: #f2f4f8; color: #8996a8; border-color: #d6deea; }
+QTabBar::close-button { image: url("$CLOSE"); width: 16px; height: 16px; border-radius: 4px; }
+QTabBar::close-button:hover { background: #f9d9e9; }
+""".replace("$CHEVRON", (ROOT / "muvluv_assistant/assets/gui/chevron.svg").as_posix()).replace(
+    "$CLOSE", (ROOT / "muvluv_assistant/assets/gui/close.svg").as_posix())
 
 
 class Worker:
@@ -255,12 +270,16 @@ def label(text, name=""):
     widget.setTextFormat(Qt.TextFormat.PlainText)
     widget.setWordWrap(True)
     widget.setContentsMargins(0, 2, 0, 2)
-    widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+    policy = widget.sizePolicy()
+    policy.setHorizontalPolicy(QSizePolicy.Policy.Expanding if name == "muted" else QSizePolicy.Policy.Preferred)
+    policy.setVerticalPolicy(QSizePolicy.Policy.Minimum)
+    widget.setSizePolicy(policy)
     return widget
 
 
 def button(text, callback, primary=False, quiet=False):
     widget = QPushButton(text)
+    widget.setCursor(Qt.CursorShape.PointingHandCursor)
     widget.setProperty("primary", primary)
     widget.setProperty("quiet", quiet)
     widget.ensurePolished()
@@ -569,6 +588,8 @@ class AssistantApp(QMainWindow):
         separator.setStyleSheet("background: #d6dfec; border: 0;")
         layout.addWidget(separator)
         toggle = QToolButton()
+        toggle.setProperty("disclosure", True)
+        toggle.setCursor(Qt.CursorShape.PointingHandCursor)
         toggle.setText(title)
         toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         toggle.setArrowType(Qt.ArrowType.RightArrow)

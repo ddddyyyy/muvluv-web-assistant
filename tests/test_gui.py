@@ -167,6 +167,22 @@ class GuiTests(unittest.TestCase):
         self.app.set_busy(False)
         self.assertTrue(self.app.resume_maze_button.isEnabled())
 
+    def test_progress_help_uses_page_width_and_fits_after_switching(self):
+        from PySide6.QtWidgets import QLabel, QToolButton
+        page = self.app.pages["通用推图"]
+        help_text = next(widget for widget in page.findChildren(QLabel)
+                         if widget.text().startswith("先在游戏中选好"))
+        toggle = page.findChild(QToolButton)
+        for width in (1040, 700, 1040):
+            self.app.resize(width, 860)
+            self.app.show_page("迷宫周回")
+            self.app.show_page("通用推图")
+            toggle.click()
+            self.application.processEvents()
+            self.assertEqual(help_text.width(), page.layout().contentsRect().width())
+            self.assertGreaterEqual(help_text.height(), help_text.heightForWidth(help_text.width()))
+            self.assertEqual(self.app.scroll.horizontalScrollBar().maximum(), 0)
+
     def test_configuration_roundtrip_and_training_order(self):
         picker = self.app.orders["training"]
         picker.restore({"order": ["smart", "all", "cute"], "selected": ["smart", "cute"]})
