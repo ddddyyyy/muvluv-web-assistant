@@ -541,6 +541,28 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(self.app.host_ready)
         self.assertIn("未选择浏览器目录", self.app.browser_state.text())
 
+    def test_title_tabs_stay_accessible_as_actions_reflow(self):
+        from PySide6.QtCore import QPoint
+        for width in (1040, 700, 1040):
+            self.app.resize(width, 760)
+            self.application.processEvents()
+            tabs = self.app.scheme_tabs
+            actions = self.app.header_actions
+            tab_origin = tabs.mapTo(self.app, QPoint(0, 0))
+            action_origin = actions.mapTo(self.app, QPoint(0, 0))
+            self.assertGreater(tabs.tabRect(0).width(), 0)
+            if width == 700:
+                self.assertGreaterEqual(action_origin.y(), tab_origin.y() + tabs.height())
+            else:
+                self.assertGreaterEqual(action_origin.x(), tab_origin.x() + tabs.width())
+            self.assertLessEqual(action_origin.x() + actions.width(), width)
+        self.app.set_busy(True)
+        self.assertFalse(self.app.preset_panel.isEnabled())
+        self.assertTrue(self.app.primary_button.isEnabled())
+        if sys.platform == "win32":
+            self.assertTrue(self.app.maximize_button.isEnabled())
+        self.app.set_busy(False)
+
     def test_background_monitor_reuses_worker_and_switches_profile_once(self):
         from types import SimpleNamespace
         from muvluv_assistant import gui

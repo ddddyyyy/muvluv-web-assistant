@@ -15,11 +15,11 @@ from .process_owner import ProcessOwner
 from .maze import maze_manifests
 from .workspace_art import SceneArt, SceneHeader
 
-from PySide6.QtCore import Qt, QTimer, QRect, Signal, QSize
+from PySide6.QtCore import Qt, QEvent, QTimer, QRect, Signal, QSize
 from PySide6.QtGui import QPixmap, QPainter, QPen, QIcon
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QLineEdit,
-    QComboBox, QVBoxLayout, QHBoxLayout, QScrollArea,
+    QComboBox, QVBoxLayout, QHBoxLayout, QGridLayout, QScrollArea, QStyle,
     QListWidget, QListWidgetItem, QListView, QAbstractItemView, QPlainTextEdit, QFileDialog, QSizePolicy,
     QMessageBox, QInputDialog, QTabWidget, QTabBar, QDialog, QToolButton,
 )
@@ -38,7 +38,11 @@ LABELS = {"all": "全属性", "aggressive": "Aggressive", "smart": "Smart", "shy
 STYLES = """
 QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #202b3c; background: white; }
 QMainWindow { background: white; }
-QFrame#header { border-top: 4px solid #0096ff; border-bottom: 1px solid #d7dfec; }
+QFrame#header { border-top: 2px solid #0096ff; border-bottom: 1px solid #d7dfec; }
+QToolButton[caption="true"] { border: 0; background: transparent; }
+QToolButton[caption="true"]:hover { background: #e3eef7; }
+QToolButton[caption="true"]:pressed { background: #cbddea; }
+QToolButton#closeWindow:hover { background: #f7c8d1; }
 QWidget#sidebar { background: white; border-right: 1px solid #d5dce6; }
 QWidget#workspace { background: #ebeff4; }
 QWidget#sheet { background: white; border-top: 2px solid #c9ddeb; }
@@ -460,13 +464,22 @@ class AssistantApp(QMainWindow):
         shell = QWidget()
         self.setCentralWidget(shell)
         outer = column(shell, spacing=0)
-        header = QFrame()
+        header = self.title_bar = QFrame()
         header.setObjectName("header")
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(20, 12, 20, 12)
-        header_layout.setSpacing(12)
-        header_layout.addWidget(label("Muv-Luv", "brand"))
-        header_layout.addWidget(label("少女庭园助手"))
+        self.title_grid = QGridLayout(header)
+        self.title_grid.setContentsMargins(10, 5, 4, 5)
+        self.title_grid.setSpacing(6)
+        self.title_grid.setColumnStretch(1, 1)
+        self.title_avatar = QLabel()
+        self.title_avatar.setPixmap(QIcon(str(ROOT / "muvluv_assistant/assets/gui/meru.ico")).pixmap(QSize(28, 28)))
+        self.title_avatar.setAccessibleName("少女庭园助手")
+        self.title_grid.addWidget(self.title_avatar, 0, 0)
+        self.build_presets()
+        self.title_grid.addWidget(self.preset_panel, 0, 1, Qt.AlignmentFlag.AlignLeft)
+        self.header_actions = QWidget()
+        header_layout = QHBoxLayout(self.header_actions)
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.setSpacing(8)
         header_layout.addStretch()
         self.browser_state = label("●  浏览器未检查", "connection")
         header_layout.addWidget(self.browser_state)
@@ -477,8 +490,32 @@ class AssistantApp(QMainWindow):
         header_layout.addWidget(self.save_button)
         self.primary_button = button("运行迷宫周回", self.toggle_run, True)
         header_layout.addWidget(self.primary_button)
+        self.title_grid.addWidget(self.header_actions, 0, 2)
+        if sys.platform == "win32":
+            controls = QWidget()
+            buttons = QHBoxLayout(controls)
+            buttons.setContentsMargins(0, 0, 0, 0)
+            buttons.setSpacing(0)
+            for title, icon, action in (
+                ("最小化", QStyle.SP_TitleBarMinButton, self.showMinimized),
+                ("最大化", QStyle.SP_TitleBarMaxButton, self.toggle_maximized),
+                ("关闭", QStyle.SP_TitleBarCloseButton, self.close),
+            ):
+                control = QToolButton()
+                control.setProperty("caption", True)
+                control.setAccessibleName(title)
+                control.setToolTip(title)
+                control.setFixedSize(40, 36)
+                control.setIcon(self.style().standardIcon(icon))
+                control.clicked.connect(action)
+                buttons.addWidget(control)
+                if title == "最大化":
+                    self.maximize_button = control
+                elif title == "关闭":
+                    control.setObjectName("closeWindow")
+            self.title_grid.addWidget(controls, 0, 3)
+        self.compact_header = False
         outer.addWidget(header)
-        self.build_presets(outer)
         body = QHBoxLayout()
         body.setSpacing(0)
         outer.addLayout(body, 1)
@@ -543,10 +580,50 @@ class AssistantApp(QMainWindow):
         self.current = TASKS[0]
         self.show_page(self.current)
 
-    def build_presets(self, parent):
+    def toggle_maximized(self):
+        if self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if sys.platform == "win32" and QApplication.platformName() == "windows":
+            from .window_frame import refresh_frame
+            refresh_frame(self)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange and hasattr(self, "maximize_button"):
+            title = "还原" if self.isMaximized() else "最大化"
+            icon = QStyle.SP_TitleBarNormalButton if self.isMaximized() else QStyle.SP_TitleBarMaxButton
+            self.maximize_button.setIcon(self.style().standardIcon(icon))
+            self.maximize_button.setAccessibleName(title)
+            self.maximize_button.setToolTip(title)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        compact = event.size().width() < 930
+        if hasattr(self, "compact_header") and compact != self.compact_header:
+            self.compact_header = compact
+            self.title_grid.removeWidget(self.header_actions)
+            if compact:
+                self.title_grid.addWidget(self.header_actions, 1, 0, 1, 4)
+            else:
+                self.title_grid.addWidget(self.header_actions, 0, 2)
+
+    def nativeEvent(self, event_type, message):
+        if sys.platform == "win32" and event_type == b"windows_generic_MSG":
+            from .window_frame import caption_event
+            result = caption_event(self, message)
+            if result is not None:
+                return result
+        return super().nativeEvent(event_type, message)
+
+    def build_presets(self):
         self.preset_panel = QWidget()
         row = QHBoxLayout(self.preset_panel)
-        row.setContentsMargins(20, 8, 20, 8)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         self.scheme_tabs = QTabBar()
         self.scheme_tabs.setObjectName("schemes")
@@ -555,10 +632,8 @@ class AssistantApp(QMainWindow):
         self.scheme_tabs.setUsesScrollButtons(True)
         self.scheme_tabs.currentChanged.connect(self.switch_scheme)
         self.scheme_tabs.tabCloseRequested.connect(self.close_scheme)
-        row.addWidget(label("方案"))
         row.addWidget(self.scheme_tabs, 1)
         row.addWidget(button("方案管理", self.manage_schemes))
-        parent.addWidget(self.preset_panel)
 
     def field(self, name, text, default="", choices=None, browse=None):
         box = QWidget()
