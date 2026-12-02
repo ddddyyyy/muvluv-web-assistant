@@ -10,7 +10,7 @@
 
 [新版浅色工作台与管理窗口](previews/scheme-library.html)是一份待评审设计。顶部标签用于高频切换，最右侧固定「方案管理」。建议把现有「全部方案」菜单的打开操作与新建入口收进管理窗口。每行显示方案名、当前标记和迷宫与训练摘要，选中行后点「打开所选方案」才切换。创建入口写为「基于当前方案新建」，沿用现有创建语义。合并入口能减少顶部重复操作，代价是新建多一次点击。关闭标签、确认删除、最后一套方案保护和运行期间禁用沿用现有规则。若管理摘要展示未保存配置，需和切换操作使用同一份草稿。
 
-视觉采用浅色表单、蓝色主按钮和页头局部斜线。游戏官网 WORLD 章节的[学园](https://muvluv-girls-garden.com/img/world_02.webp)、[地下迷宫](https://muvluv-girls-garden.com/img/world_03.webp)和[机体 MG](https://muvluv-girls-garden.com/img/world_04.webp)可作为页头题材参考。稿中页头由 CSS 绘制，采购行使用仓库已有的报告图标。预览仅演示方案切换、打开与关闭管理窗口，参数为示例；编辑、保存、运行与管理写入仍以桌面程序为准。
+视觉参考游戏官网 WORLD 栏目。迷宫标题右半幅直接取自[地下迷宫](https://muvluv-girls-garden.com/img/world_03.webp)的靛蓝洞口，全局方案管理使用[学园校门](https://muvluv-girls-garden.com/img/world_02.webp)。标题层级借鉴[官网 WORLD 字标](https://muvluv-girls-garden.com/img/world_bg.webp)中浅色英文大字与深色前景字的组合，蓝色折角来自[队伍栏目标题线](https://muvluv-girls-garden.com/img/team_title.webp)。选中状态取官网蓝 #0096FF，标题和运行入口以官网粉 #FA3C8C 点缀。设计稿在线引用官网场景，截图记录完整效果；采购区使用仓库已有的技能报告图标。预览仅演示方案切换、打开与关闭管理窗口，参数为示例；编辑、保存、运行与管理写入仍以桌面程序为准。
 
 ## 导航与运行入口
 

@@ -1,18 +1,16 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>方案工作台 · 设计预览</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#192c43;font:15px/1.55 "Microsoft YaHei UI",sans-serif}header,.bar,main,aside,section,dialog{padding:20px 30px}header,.bar,footer,.actions,.row{display:flex;align-items:center;gap:12px}header,.bar{background:white;border-bottom:1px solid #dce3ea}header{font-size:18px;font-weight:700}.mark{width:24px;height:24px;background:linear-gradient(130deg,#376bdd 45%,white 45% 53%,#6bc4d0 53%);clip-path:polygon(0 0,100% 0,76% 100%,0 100%)}.end{margin-left:auto}.state{font-size:13px;color:#177354}button,select,input,.control{font:inherit;color:inherit;border:1px solid #cbd6e2;background:white;border-radius:6px;padding:7px 13px}button{cursor:pointer}button:hover{border-color:#3159b5}.primary,.current{background:#275bd0;color:white;border-color:#275bd0}.bar{padding-block:12px}.shell{display:grid;grid-template-columns:180px 1fr;min-height:calc(100vh - 132px)}aside{background:#edf2f8;border-right:1px solid #dce3ea;padding:26px 15px}aside div{padding:8px 14px}.selected{color:#204fba;border-radius:5px;background:#dae7fb;font-weight:700}aside hr{border:0;border-top:1px solid #d6dfe8;margin:15px}main{padding:25px 32px;max-width:1100px;width:100%}.hero{position:relative;overflow:hidden;background:#eaf2fa;padding:18px 22px;border-radius:8px;margin-bottom:20px}.hero:after{content:"";position:absolute;inset:0 0 0 57%;background:repeating-linear-gradient(130deg,transparent 0 27px,#c9ddee 28px 29px),linear-gradient(120deg,transparent,#d6e7ee);clip-path:polygon(28% 0,100% 0,100% 100%,0 100%)}h1,h2,h3,p{margin:0}h1{font-size:29px}.muted,small{color:#576c82}.actions{margin-bottom:16px}.card{background:white;border:1px solid #dae3ec;border-radius:8px;padding:18px 22px;margin-bottom:14px}.row{justify-content:space-between;padding:12px 0;border-bottom:1px solid #e5eaf0}.row:last-child{border:0}.row input,.row select{width:155px}.report{height:44px;width:44px;object-fit:contain}.reports{display:flex;gap:9px;align-items:center;margin-top:12px}dialog{color:inherit;width:min(680px,95vw);border:1px solid #c7d2e1;border-radius:12px;box-shadow:0 16px 80px #14294133}dialog::backdrop{background:#20385457}dialog h2{margin-bottom:5px}.list{margin:18px 0}label.option{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid #d6e0ec;margin-top:-1px}label.option:has(:checked){background:#edf4ff;border-color:#aac5ef}footer{justify-content:flex-end}.tag{font-size:12px;color:#245aac}small{display:block}.aux{color:#496582}.row strong{font-weight:500}@media(max-width:750px){.shell{grid-template-columns:125px 1fr}main,header,.bar{padding:12px}.bar,.actions{flex-wrap:wrap}aside{padding:15px 4px}}
-</style>
-<header><i class="mark"></i>Muv-Luv 网页助手 <span class="end state">● 游戏已连接</span></header>
+<link rel="stylesheet" href="scheme-library.css">
+<header><span class="wordmark">Muv-Luv<span>Girls Garden</span></span><b>少女庭园 <em>/</em> 网页助手</b> <span class="end state">● 游戏已连接</span></header>
 <div class="bar"><b>方案</b><button id="daily">日常方案</button><button id="event">活动方案</button><button class="end" id="manage">▤　方案管理</button></div>
-<div class="shell"><aside><div>方案信息</div><div class="selected">迷宫周回</div><div>模拟训练</div><div>通用推图</div><hr><div>运行</div><div>诊断工具</div><div>设置</div></aside>
-<main><div class="hero"><small id="crumb"></small><h1>迷宫周回</h1></div>
+<div class="shell"><aside><div>方案信息</div><div class="selected">迷宫周回</div><div>模拟训练</div><div>通用推图</div><hr><div>运行</div><div>诊断工具</div><div>设置</div><div class="campus" aria-hidden="true"></div></aside>
+<main><div class="hero"><div class="hero-copy"><small id="crumb"></small><div class="latin" aria-hidden="true">MAZE</div><h1>迷宫周回</h1></div></div>
 <div class="actions"><span class="muted">已保存</span><span class="end control">保存修改</span><strong class="primary control">▷　运行迷宫周回</strong></div>
-<section class="card"><h3>基本设置</h3><div class="row"><strong>周回次数</strong><output id="rounds"></output></div><div class="row"><strong>启动方式</strong><output id="mode"></output></div><div class="row"><small>接管游戏中已开始的这一轮</small><span class="aux">继续迷宫探索 ›</span></div></section>
-<section class="card"><h3>结算采购</h3><small>优先采购技能报告 II，再采购技能报告 I</small><div class="reports" id="reports"></div></section><div class="card">高级设置　›</div>
+<section class="card"><h3>基本设置 <i>Settings</i></h3><div class="row"><strong>周回次数</strong><output id="rounds"></output></div><div class="row"><strong>启动方式</strong><output id="mode"></output></div><div class="row"><small>接管游戏中已开始的这一轮</small><span class="aux">继续迷宫探索 ›</span></div></section>
+<section class="card"><h3>结算采购 <i>Supply</i></h3><small>优先采购技能报告 II，再采购技能报告 I</small><div class="reports" id="reports"></div></section><div class="card">高级设置　›</div>
 </main></div>
-<dialog id="library"><h2>方案管理</h2><p class="muted">每套方案分别保存迷宫周回、模拟训练和通用推图的配置。</p>
+<dialog id="library"><div class="library-head"><div class="latin" aria-hidden="true">PROFILES</div><h2>方案管理</h2></div><p class="muted">每套方案分别保存迷宫周回、模拟训练和通用推图的配置。</p>
 <div class="list" id="options"></div><div class="row"><span class="aux">基于当前方案新建</span><span class="muted">重命名　 ·　 删除</span></div>
 <footer><button id="back">关闭</button><button class="primary" id="open">打开所选方案</button></footer></dialog>
 <script>
@@ -35,7 +33,12 @@ function selectScheme(index) {
     image.alt = type;
     image.title = type;
     image.className = 'report';
-    return image;
+    const item = document.createElement('span');
+    item.className = 'report-item';
+    const name = document.createElement('b');
+    name.textContent = type[0].toUpperCase() + type.slice(1);
+    item.append(image, name);
+    return item;
   }));
 }
 function showLibrary() {

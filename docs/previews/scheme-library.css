@@ -1,0 +1,76 @@
+:root {
+  --blue: #0096ff;
+  --pink: #fa3c8c;
+  --ink: #151e2f;
+  --line: #d5dce6;
+  --slant: polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);
+  font: 15px/1.5 "Microsoft YaHei UI", sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #ebeff4; }
+header, .bar, .actions, .row, footer, .reports, .report-item { display: flex; align-items: center; gap: 12px; }
+header, .bar { padding: 10px 28px; background: white; border-bottom: 1px solid var(--line); }
+header { border-top: 4px solid var(--blue); }
+header b { font-size: 17px; }
+header em { color: var(--pink); margin: 0 4px; }
+.wordmark { font: italic 900 24px/.84 Arial,sans-serif; letter-spacing: -1.5px; border-right: 1px solid var(--line); padding: 2px 18px 2px 0; }
+.wordmark span { display: block; color: #bd2065; font: 800 9px/1.5 Arial,sans-serif; letter-spacing: 1.3px; text-transform: uppercase; }
+.end { margin-left: auto; }
+.state { color: #176548; font-size: 13px; }
+.bar { gap: 5px; }
+.bar>b { margin-right: 10px; }
+button, .control { background: white; color: var(--ink); border: 1px solid #b9c5d5; padding: 7px 14px; font: inherit; }
+button { cursor: pointer; }
+button:hover, button:focus-visible { outline: 2px solid var(--blue); }
+.current, .primary { background: var(--ink); color: white; clip-path: var(--slant); border-color: var(--ink); }
+.current { box-shadow: inset 0 -3px var(--blue); }
+.primary { box-shadow: inset 4px 0 var(--pink); }
+.shell { display: grid; grid-template-columns: 190px minmax(0,1fr); min-height: calc(100vh - 107px); }
+aside { background: white; padding: 24px 13px 0; position: relative; isolation: isolate; overflow: hidden; border-right: 1px solid var(--line); }
+aside div:not(.campus) { padding: 10px 16px; }
+aside hr { border: 0; border-top: 1px solid var(--line); margin: 15px; }
+.selected { color: white; font-weight: bold; background: #1264a8; border-left: 5px solid var(--blue); clip-path: var(--slant); }
+.campus { position: absolute; z-index: -1; inset: auto 0 0; height: min(35%,290px); background: linear-gradient(white,transparent 35%), url("https://muvluv-girls-garden.com/img/world_02.webp") center 62%/cover; }
+main { padding: 20px 28px; width: 100%; max-width: 1440px; }
+.hero, .library-head { position: relative; isolation: isolate; overflow: hidden; clip-path: polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%); }
+.hero { min-height: 170px; display:flex; align-items:center; background: #172a61 url("https://muvluv-girls-garden.com/img/world_03.webp") right 57%/57% auto no-repeat; }
+.hero:before, .library-head:before { content: ""; position: absolute; z-index: -1; inset: 0 45% 0 0; background: white; clip-path: polygon(0 0,100% 0,83% 100%,0 100%); }
+.hero:after { content: ""; position: absolute; top: 0; right: 42%; width: 3%; height: 100%; transform: skew(-24deg); background: var(--blue); }
+.hero-copy { margin: 12px 26px; }
+.latin { font: italic 900 clamp(44px,6vw,77px)/.89 Arial,sans-serif; letter-spacing: -.07em; color: #c8d9ed; margin: 7px 0 -9px; }
+h1,h2,h3,p { margin: 0; }
+h1,h2 { position:relative; font-size: 32px; font-weight: 900; }
+h1:before,h2:before { content: ""; display: inline-block; border: 7px solid transparent; border-left-color: var(--pink); }
+h3 { font-size: 18px; }
+h3 i { color: #62768b; font: italic 700 13px Arial,sans-serif; margin-left: 6px; }
+small,.muted { color: #526478; }
+.actions { padding: 12px 0; }
+.card { background: white; padding: 15px 20px; border-top: 2px solid var(--line); margin-bottom: 12px; }
+section.card { border-image: linear-gradient(90deg,var(--blue) 44px,var(--line) 44px) 1; }
+.row { justify-content: space-between; border-bottom: 1px solid var(--line); padding: 9px 0; }
+.row:last-child { border: 0; }
+output { font-weight: 700; }
+.aux,.tag { color: #175f9b; }
+.reports { flex-wrap: wrap; margin-top: 12px; gap: 8px; }
+.report-item { gap: 8px; padding: 4px 12px 4px 4px; background: #edf3fa; font: 700 13px Arial,sans-serif; }
+.report { width: 38px; height: 38px; object-fit: contain; }
+dialog { color: var(--ink); width: min(640px,94vw); padding: 0 24px 20px; border: 0; box-shadow: 0 20px 70px #14294144; }
+dialog::backdrop { background: #182a4588; }
+.library-head { padding: 18px 22px; margin: 0 -24px 16px; background: #d4e6f6 url("https://muvluv-girls-garden.com/img/world_02.webp") right 62%/55% auto no-repeat; }
+.library-head:before { inset-inline-end: 40%; }
+.library-head .latin { font-size: 45px; }
+.list { margin: 16px 0; }
+.option { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); cursor: pointer; }
+.option:has(:checked) { border-left: 4px solid var(--blue); background: #edf6ff; }
+.option small { display: block; margin-top: 3px; }
+.tag { font-size: 12px; }
+footer { justify-content: flex-end; padding-top: 12px; }
+@media(max-width:750px) {
+  .shell { grid-template-columns: 125px minmax(0,1fr); }
+  main,header,.bar { padding: 10px 12px; }
+  aside { padding-inline: 4px; }
+  .hero { min-height: 145px; }
+  .hero-copy { margin-left: 14px; }
+  .actions,.bar { flex-wrap: wrap; }
+}
