@@ -17,15 +17,12 @@ from .browser import (
     DEFAULT_PROFILE, GAME_URL, CanvasLayoutChanged, CanvasNotReady, CanvasUnavailable, Frame, GameBrowser,
     find_ready_game, open_assistant_browser,
 )
-from .maze import Kind, MazeRun
+from .maze import Kind, MazeRun, MAZE_TEMPLATES, maze_manifests
 from .shop import DAILY_MATERIALS
 from .training import DEFAULT_TEMPLATES, TRAINING_TYPES, TrainingRun, TrainingVision
 from .vision import HEIGHT, WIDTH, Vision
 from .progress import DEFAULT_PROGRESS_TEMPLATES, ProgressVision, run_progress
 from .diagnostics import task_diagnostics
-
-
-MAZE_TEMPLATES = Path(".local/maze-templates")
 
 
 def positive_int(value: str) -> int:
@@ -105,10 +102,7 @@ def capture_frames(context: BrowserContext, out: Path) -> None:
 
 
 def load_maze_profiles(explicit: Path | None, directory: Path = MAZE_TEMPLATES) -> list[Vision]:
-    if explicit is not None:
-        return [Vision.load(explicit)]
-    default = directory / "manifest.toml"
-    manifests = [default] if default.is_file() else sorted(directory.glob("area-*.toml"))
+    manifests = maze_manifests(explicit, directory)
     if not manifests:
         raise ValueError(f"no maze templates installed in {directory}")
     return [Vision.load(path) for path in manifests]

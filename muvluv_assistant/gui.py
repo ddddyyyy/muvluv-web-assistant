@@ -6,11 +6,14 @@ from pathlib import Path
 from queue import Empty, Queue
 import subprocess
 import sys
+import tomllib
 from threading import Thread, Timer
 from time import monotonic, sleep
 from weakref import WeakSet
 
 from .process_owner import ProcessOwner
+from .maze import maze_manifests
+from .workspace_art import SceneArt, SceneHeader
 
 from PySide6.QtCore import Qt, QTimer, QRect, Signal, QSize
 from PySide6.QtGui import QPixmap, QPainter, QPen, QIcon
@@ -18,7 +21,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QLineEdit,
     QComboBox, QVBoxLayout, QHBoxLayout, QScrollArea,
     QListWidget, QListWidgetItem, QListView, QAbstractItemView, QPlainTextEdit, QFileDialog, QSizePolicy,
-    QMessageBox, QInputDialog, QTabWidget, QTabBar, QDialog, QToolButton, QMenu,
+    QMessageBox, QInputDialog, QTabWidget, QTabBar, QDialog, QToolButton,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,10 +38,13 @@ LABELS = {"all": "全属性", "aggressive": "Aggressive", "smart": "Smart", "shy
 STYLES = """
 QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #202b3c; background: white; }
 QMainWindow { background: white; }
-QFrame#header { border-bottom: 1px solid #d7dfec; }
-QWidget#sidebar { background: #f4f6f8; border-right: 1px solid #e5eaf2; }
+QFrame#header { border-top: 4px solid #0096ff; border-bottom: 1px solid #d7dfec; }
+QWidget#sidebar { background: white; border-right: 1px solid #d5dce6; }
+QWidget#workspace { background: #ebeff4; }
+QWidget#sheet { background: white; border-top: 2px solid #c9ddeb; }
+QLabel#sceneEnglish { font: italic bold 32px Arial; color: #9bb8d5; }
 QLabel { background: transparent; }
-QLabel#brand { font-size: 14px; font-weight: 600; }
+QLabel#brand { font: italic bold 21px Arial; color: #151e2f; }
 QLabel#title { font-size: 23px; font-weight: 700; }
 QLabel#section { font-size: 15px; font-weight: 600; }
 QLabel#muted { color: #5a6c85; }
@@ -49,13 +55,13 @@ QPushButton:hover { background: #f0f6fa; border-color: #b4cede; }
 QPushButton:pressed { background: #e1edf6; }
 QPushButton:focus { border-color: #1468a0; }
 QPushButton:disabled { color: #97a1b0; border-color: #e4e9f1; background: #fafbfe; }
-QPushButton[primary="true"] { background: #1468a0; border-color: #1468a0; color: white; font-weight: 500; }
+QPushButton[primary="true"] { background: #151e2f; border: 0; border-left: 4px solid #fa3c8c; border-radius: 2px; color: white; font-weight: 600; }
 QPushButton[primary="true"]:hover { background: #10577f; }
 QPushButton[primary="true"]:disabled { background: #c2d7e5; border-color: #c2d7e5; }
 QPushButton[nav="true"] { text-align: left; border: 0; border-radius: 6px;
                          background: transparent; color: #20314b; padding: 0 12px; }
 QPushButton[nav="true"]:hover { background: #e5e9f5; }
-QPushButton[nav="true"]:checked { background: #e1edf6; color: #125e91; }
+QPushButton[nav="true"]:checked { background: #1264a8; border-left: 4px solid #0096ff; border-radius: 2px; color: white; }
 QPushButton[quiet="true"] { border: 0; color: #5c6780; padding: 0 8px; }
 QLineEdit, QComboBox { min-height: 36px; border: 1px solid #d4ddec;
                        border-radius: 6px; padding: 0 10px; background: white; selection-background-color: #e1edf6; }
@@ -77,6 +83,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
 QTabWidget::pane { border: 0; border-top: 1px solid #dce3ef; }
 QTabBar::tab { padding: 8px 14px; color: #5a6c85; border-bottom: 2px solid transparent; }
 QTabBar::tab:selected { color: #1468a0; border-bottom: 2px solid #1468a0; }
+QTabBar#schemes::tab:selected { background: #151e2f; color: white; border-bottom: 3px solid #0096ff; }
 """.replace("$CHEVRON", (Path(__file__).parent / "assets/gui/chevron.svg").as_posix())
 
 
@@ -262,6 +269,35 @@ def button(text, callback, primary=False, quiet=False):
     return widget
 
 
+class AreaChoice(QComboBox):
+    """Refresh installed area IDs on opening, preserving custom or older IDs."""
+
+    def __init__(self, template_path):
+        super().__init__()
+        self.template_path = template_path
+        self.setEditable(True)
+        self.lineEdit().setPlaceholderText("沿用游戏当前区域")
+
+    def showPopup(self):
+        areas = [""]
+        path = self.template_path()
+        for manifest in maze_manifests(Path(path) if path else None):
+            try:
+                with manifest.open("rb") as stream:
+                    scenes = tomllib.load(stream).get("scenes", [])
+                areas.extend(scene["floor"] for scene in scenes if isinstance(scene, dict)
+                             and scene.get("kind") == "ready" and isinstance(scene.get("floor"), str))
+            except (OSError, ValueError, TypeError):
+                continue
+        value = self.currentText()
+        self.blockSignals(True)
+        self.clear()
+        self.addItems(list(dict.fromkeys([*areas, value])))
+        self.setCurrentText(value)
+        self.blockSignals(False)
+        super().showPopup()
+
+
 class OrderedOptions(QWidget):
     def __init__(self, values, selected, icon_group="badges"):
         super().__init__()
@@ -384,6 +420,7 @@ class AssistantApp(QMainWindow):
         self.monitor_profile = None
         self.closing = False
         self.exit_guard = None
+        self.art = SceneArt(self)
         self.build()
         self.default_scheme = self.scheme_snapshot()
         self.load()
@@ -409,7 +446,8 @@ class AssistantApp(QMainWindow):
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(20, 12, 20, 12)
         header_layout.setSpacing(12)
-        header_layout.addWidget(label("Muv-Luv 网页助手", "brand"))
+        header_layout.addWidget(label("Muv-Luv", "brand"))
+        header_layout.addWidget(label("少女庭园助手"))
         header_layout.addStretch()
         self.browser_state = label("●  浏览器未检查", "connection")
         header_layout.addWidget(self.browser_state)
@@ -445,13 +483,16 @@ class AssistantApp(QMainWindow):
         scroll = self.scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         form = QWidget()
+        form.setObjectName("workspace")
         self.form_layout = column(form, 24, 16)
-        self.heading = label("迷宫周回", "title")
+        self.banner = SceneHeader(self.art)
+        self.heading = self.banner.title
         self.subtitle = label("使用游戏当前区域和阵容", "muted")
-        self.form_layout.addWidget(self.heading)
+        self.form_layout.addWidget(self.banner)
         self.form_layout.addWidget(self.subtitle)
         self.stack = QWidget()
-        self.stack_layout = column(self.stack, spacing=0)
+        self.stack.setObjectName("sheet")
+        self.stack_layout = column(self.stack, 14, spacing=0)
         self.form_layout.addWidget(self.stack)
         self.pages = {}
         self.page_layouts = {}
@@ -488,14 +529,14 @@ class AssistantApp(QMainWindow):
         row.setContentsMargins(20, 8, 20, 8)
         row.setSpacing(8)
         self.scheme_tabs = QTabBar()
+        self.scheme_tabs.setObjectName("schemes")
         self.scheme_tabs.setExpanding(False)
         self.scheme_tabs.setTabsClosable(True)
         self.scheme_tabs.setUsesScrollButtons(True)
         self.scheme_tabs.currentChanged.connect(self.switch_scheme)
         self.scheme_tabs.tabCloseRequested.connect(self.close_scheme)
+        row.addWidget(label("方案"))
         row.addWidget(self.scheme_tabs, 1)
-        row.addWidget(button("＋ 新方案", self.new_scheme))
-        row.addWidget(button("全部方案", self.choose_scheme, quiet=True))
         row.addWidget(button("方案管理", self.manage_schemes))
         parent.addWidget(self.preset_panel)
 
@@ -505,7 +546,9 @@ class AssistantApp(QMainWindow):
         layout.addWidget(label(text))
         row = QHBoxLayout()
         row.setSpacing(8)
-        if choices:
+        if name == "floor":
+            entry = AreaChoice(lambda: self.get("maze_templates"))
+        elif choices:
             entry = QComboBox()
             entry.addItems(choices)
             entry.setCurrentText(default)
@@ -580,8 +623,10 @@ class AssistantApp(QMainWindow):
         options = QWidget()
         tabs.addTab(options, "高级设置")
         advanced = column(options, 20)
-        advanced.addWidget(self.field("floor", "限定迷宫区域（留空沿用当前区域）"))
-        advanced.addWidget(label("自动进入或接管时确认区域编号。手动准备模式请留空。", "muted"))
+        advanced.addWidget(self.field("floor", "限定迷宫区域（可选）"))
+        advanced.addWidget(label("从已安装模板选择区域，也可输入编号。留空沿用当前区域；手动准备时跳过核对。", "muted"))
+        self.fields["mode"].currentTextChanged.connect(
+            lambda mode: self.fields["floor"].setEnabled(mode != "手动准备"))
         advanced.addWidget(self.field("maze_templates", "画面识别模板清单（留空自动发现）", browse="file"))
         training = self.page_layouts["模拟训练"]
         training.addWidget(label("选择属性并调整执行顺序。按 Ctrl 可多选或取消选择。", "muted"))
@@ -653,8 +698,11 @@ class AssistantApp(QMainWindow):
         layout.addLayout(heading)
         self.state = label("待开始")
         self.detail = label("选择任务并开始", "muted")
+        self.run_summary = label("", "muted")
+        self.run_summary.hide()
         layout.addWidget(self.state)
         layout.addWidget(self.detail)
+        layout.addWidget(self.run_summary)
         self.prompt_panel = QWidget()
         prompts = column(self.prompt_panel, spacing=8)
         self.prompt_label = label("", "muted")
@@ -684,7 +732,12 @@ class AssistantApp(QMainWindow):
         if name == "日志":
             name = "运行"
         self.current = name
-        self.heading.setText(name)
+        artwork = {"迷宫周回": ("MAZE", "maze"), "模拟训练": ("TRAINING", "training"),
+                   "通用推图": ("QUEST", "training"), "诊断工具": ("DIAGNOSTICS", "campus"),
+                   "设置": ("SETTINGS", "campus"), "方案信息": ("PROFILE", "campus"),
+                   "运行": ("OPERATION", "training")}
+        self.banner.set_page(name, *artwork[name])
+        self.banner.set_context(self.scheme_name if name not in ("运行", "设置") else name)
         descriptions = {"迷宫周回": "使用游戏当前区域和阵容", "模拟训练": "按选定顺序挑战各属性项目",
                         "通用推图": "推进当前主线或活动", "诊断工具": "采集画布、裁剪模板与检查识别",
                         "设置": "浏览器、诊断与扩展", "方案信息": "每个方案保存各功能的详细设置",
@@ -746,9 +799,13 @@ class AssistantApp(QMainWindow):
                 self.presets = data.get("presets", {})
                 self.scheme_drafts = data.get("drafts", {})
                 self.restoring = True
-                self.restore(data.get("current", {}))
                 self.scheme_name = data.get("active_scheme", "默认方案")
+                self.restore(data.get("current", {}))
                 self.set_field("scheme_title", self.scheme_name)
+                opened = data.get("open_schemes")
+                if isinstance(opened, list):
+                    self.replace_tabs([n for n in opened if isinstance(n, str) and n in self.presets],
+                                      self.scheme_name)
                 self.refresh_presets()
                 self.restoring = False
         except (OSError, ValueError, TypeError, AttributeError) as exc:
@@ -765,7 +822,9 @@ class AssistantApp(QMainWindow):
             CONFIG.parent.mkdir(parents=True, exist_ok=True)
             temporary = CONFIG.with_suffix(".tmp")
             temporary.write_text(json.dumps({"version": 1, "current": self.snapshot(), "presets": presets,
-                                            "active_scheme": name, "drafts": drafts},
+                                            "active_scheme": name, "drafts": drafts,
+                                            "open_schemes": [name if n == self.scheme_name else n
+                                                             for n in self.open_schemes()]},
                                             ensure_ascii=False, indent=2), encoding="utf-8")
             temporary.replace(CONFIG)
             self.presets, self.scheme_drafts, self.scheme_name = presets, drafts, name
@@ -774,6 +833,8 @@ class AssistantApp(QMainWindow):
                 self.scheme_tabs.setTabText(index, name)
                 self.scheme_tabs.setTabData(index, name)
             self.save_state.setText("已保存")
+            if self.current not in ("运行", "设置"):
+                self.banner.set_context(name)
             for report in ("i", "ii"):
                 self.update_purchase(report, saved=True)
             return True
@@ -823,7 +884,29 @@ class AssistantApp(QMainWindow):
                 self.scheme_tabs.addTab(name)
                 self.scheme_tabs.setTabData(self.scheme_tabs.count() - 1, name)
         for index in range(self.scheme_tabs.count()):
-            if self.scheme_tabs.tabData(index) == self.scheme_name:
+            name = self.scheme_tabs.tabData(index)
+            draft = self.scheme_drafts.get(name)
+            changed = draft is not None and self.scheme_modified(name, draft)
+            self.scheme_tabs.setTabText(index, name + (" ●" if changed else ""))
+            if name == self.scheme_name:
+                self.scheme_tabs.setCurrentIndex(index)
+        self.scheme_tabs.blockSignals(False)
+
+    def scheme_modified(self, name, data):
+        saved = self.presets[name]
+        return any(data.get(key) != saved.get(key) for key in ("fields", "orders", "images"))
+
+    def open_schemes(self):
+        return [self.scheme_tabs.tabData(i) for i in range(self.scheme_tabs.count())]
+
+    def replace_tabs(self, names, active):
+        self.scheme_tabs.blockSignals(True)
+        while self.scheme_tabs.count():
+            self.scheme_tabs.removeTab(0)
+        for name in dict.fromkeys([*names, active]):
+            index = self.scheme_tabs.addTab(name)
+            self.scheme_tabs.setTabData(index, name)
+            if name == active:
                 self.scheme_tabs.setCurrentIndex(index)
         self.scheme_tabs.blockSignals(False)
 
@@ -839,11 +922,12 @@ class AssistantApp(QMainWindow):
         data = self.scheme_drafts.get(name, self.presets[name])
         fields = {**self.default_scheme["fields"], **data.get("fields", {})}
         fields = {k: v for k, v in fields.items() if k not in GLOBAL_FIELDS}
-        self.restore({**self.default_scheme, **data, "fields": fields})
+        orders = {**self.default_scheme["orders"], **data.get("orders", {})}
+        self.restore({**self.default_scheme, **data, "fields": fields, "orders": orders})
         if "scheme_title" not in data.get("fields", {}):
             self.set_field("scheme_title", name)
         self.restoring = False
-        self.save_state.setText("有未保存的修改" if name in self.scheme_drafts else "已保存")
+        self.save_state.setText("有未保存的修改" if self.scheme_modified(name, data) else "已保存")
 
     def new_scheme(self):
         name, accepted = QInputDialog.getText(self, "新建方案", "方案名称")
@@ -851,15 +935,15 @@ class AssistantApp(QMainWindow):
         if not accepted or not name:
             return
         if name in self.presets:
-            self.error("名称已存在", "请使用其他方案名称，或从全部方案打开。")
+            self.error("名称已存在", "请使用其他名称，或在方案管理中打开已有方案。")
             return
         data = self.scheme_snapshot()
         data["fields"]["scheme_title"] = name
         data["fields"]["scheme_note"] = ""
         data["page"] = "方案信息"
-        self.presets[name] = data
-        self.open_scheme(name)
-        self.save()
+        drafts = {**self.scheme_drafts, self.scheme_name: self.scheme_snapshot()}
+        current = {**data, "fields": {**self.snapshot()["fields"], **data["fields"]}}
+        return self.apply_scheme_management({**self.presets, name: data}, drafts, name, current)
 
     def open_scheme(self, name):
         for index in range(self.scheme_tabs.count()):
@@ -873,26 +957,29 @@ class AssistantApp(QMainWindow):
         self.scheme_tabs.setCurrentIndex(index)
         self.switch_scheme(index)
 
-    def choose_scheme(self):
-        menu = QMenu(self)
-        for name in self.presets:
-            menu.addAction(name, lambda key=name: self.open_scheme(key))
-        menu.exec(self.preset_panel.mapToGlobal(self.preset_panel.rect().bottomRight()))
-
     def manage_schemes(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("方案管理")
-        dialog.resize(560, 420)
+        dialog.resize(620, 500)
         layout = column(dialog, 24)
-        layout.addWidget(label("关闭顶部标签只收起页面。这里可以打开、重命名或删除方案。", "muted"))
+        banner = SceneHeader(self.art)
+        banner.set_page("方案管理", "PROFILES", "campus")
+        banner.set_context("全部方案")
+        layout.addWidget(banner)
+        layout.addWidget(label("每套方案分别保存迷宫、模拟训练和通用推图的配置。", "muted"))
         listing = QListWidget()
+        listing.setWordWrap(True)
+        listing.setSpacing(4)
         layout.addWidget(listing, 1)
         def refresh():
             listing.clear()
             for name in self.presets:
-                item = QListWidgetItem(name + (" · 当前" if name == self.scheme_name else ""), listing)
+                title = name + (" · 当前" if name == self.scheme_name else "")
+                item = QListWidgetItem(title + "\n" + self.scheme_summary(name), listing)
+                item.setToolTip(item.text())
                 item.setData(Qt.ItemDataRole.UserRole, name)
-            listing.setCurrentRow(0)
+                if name == self.scheme_name:
+                    listing.setCurrentItem(item)
         def selected():
             return listing.currentItem().data(Qt.ItemDataRole.UserRole) if listing.currentItem() else None
         def open_selected():
@@ -909,22 +996,42 @@ class AssistantApp(QMainWindow):
             if selected() and self.delete_scheme(selected()):
                 refresh()
         row = QHBoxLayout()
-        row.addWidget(button("打开", open_selected, True))
+        def create():
+            if self.new_scheme():
+                dialog.accept()
+        row.addWidget(button("基于当前方案新建", create))
         row.addWidget(button("重命名", rename_selected))
         row.addWidget(button("删除方案", delete_selected))
         row.addStretch()
-        row.addWidget(button("关闭", dialog.accept))
         layout.addLayout(row)
+        footer = QHBoxLayout()
+        footer.addStretch()
+        footer.addWidget(button("关闭", dialog.reject))
+        footer.addWidget(button("打开所选方案", open_selected, True))
+        layout.addLayout(footer)
+        listing.itemDoubleClicked.connect(lambda _: open_selected())
         refresh()
         dialog.exec()
 
-    def apply_scheme_management(self, presets, drafts, active, current):
+    def scheme_summary(self, name):
+        data = (self.scheme_snapshot() if name == self.scheme_name
+                else self.scheme_drafts.get(name, self.presets[name]))
+        fields = {**self.default_scheme["fields"], **data.get("fields", {})}
+        training = data.get("orders", {}).get("training", {})
+        selected = training.get("selected", TYPES)
+        order = dict.fromkeys([*training.get("order", []), *TYPES])
+        types = " → ".join(LABELS[t] for t in order if t in TYPES and t in selected)
+        return f"迷宫 {fields['rounds']} 轮 · {fields['mode']}　｜　训练 {types or '未选择'}"
+
+    def apply_scheme_management(self, presets, drafts, active, current, renamed=None):
         """Persist first so a failed rename/delete cannot discard an in-memory scheme."""
+        names = [(renamed or {}).get(name, name) for name in self.open_schemes()]
+        opened = list(dict.fromkeys([*(name for name in names if name in presets), active]))
         try:
             CONFIG.parent.mkdir(parents=True, exist_ok=True)
             temporary = CONFIG.with_suffix(".tmp")
             temporary.write_text(json.dumps({"version": 1, "current": current, "presets": presets,
-                                            "active_scheme": active, "drafts": drafts},
+                                            "active_scheme": active, "drafts": drafts, "open_schemes": opened},
                                             ensure_ascii=False, indent=2), encoding="utf-8")
             temporary.replace(CONFIG)
         except OSError as exc:
@@ -933,13 +1040,10 @@ class AssistantApp(QMainWindow):
         self.restoring = True
         self.presets, self.scheme_drafts, self.scheme_name = presets, drafts, active
         self.restore(current)
-        self.scheme_tabs.blockSignals(True)
-        while self.scheme_tabs.count():
-            self.scheme_tabs.removeTab(0)
-        self.scheme_tabs.blockSignals(False)
+        self.replace_tabs(opened, active)
         self.refresh_presets()
         self.restoring = False
-        self.save_state.setText("方案管理已保存")
+        self.save_state.setText("有未保存的修改" if self.scheme_modified(active, self.scheme_snapshot()) else "已保存")
         return True
 
     def rename_scheme(self, name, new_name):
@@ -962,7 +1066,7 @@ class AssistantApp(QMainWindow):
         active = new_name if self.scheme_name == name else self.scheme_name
         if active == new_name:
             current["fields"]["scheme_title"] = new_name
-        return self.apply_scheme_management(presets, drafts, active, current)
+        return self.apply_scheme_management(presets, drafts, active, current, {name: new_name})
 
     def delete_scheme(self, name):
         if self.task or self.pending or name not in self.presets:
@@ -990,7 +1094,7 @@ class AssistantApp(QMainWindow):
         if self.task or self.pending:
             return
         if self.scheme_tabs.count() == 1:
-            self.save_state.setText("至少保留一个方案，可从全部方案切换")
+            self.save_state.setText("至少保留一个标签，可从方案管理切换")
             return
         self.scheme_drafts[self.scheme_name] = self.scheme_snapshot()
         self.scheme_tabs.removeTab(index)
@@ -1065,9 +1169,7 @@ class AssistantApp(QMainWindow):
             mode = "接管当前探索" if resume_maze else self.get("mode")
             if mode != "手动准备":
                 args += ["--auto-enter" if mode == "自动进入" else "--resume"]
-            if self.get("floor"):
-                if mode == "手动准备":
-                    raise ValueError("核对区域用于自动进入或接管模式")
+            if self.get("floor") and mode != "手动准备":
                 args += ["--floor", self.get("floor")]
             for report in ("i", "ii"):
                 values = self.orders[f"daily_{report}"].snapshot()["selected"]
@@ -1175,6 +1277,18 @@ class AssistantApp(QMainWindow):
             args = self.command(task, resume_maze=resume_maze)
             if not self.save():
                 return
+            description = self.scheme_name
+            if task == "maze":
+                mode = "继续迷宫探索" if resume_maze else self.get("mode")
+                description += f" · {self.get('rounds')} 轮 · {mode}"
+                for tier in ("ii", "i"):
+                    keys = self.orders[f"daily_{tier}"].snapshot()["selected"]
+                    description += f"\n报告 {tier.upper()}　" + " → ".join(LABELS[k] for k in keys)
+            elif task == "training":
+                keys = self.orders["training"].snapshot()["selected"]
+                description += " · " + " → ".join(LABELS[k] for k in keys)
+            self.run_summary.setText(description)
+            self.run_summary.show()
             if task in {"maze", "training", "progress", "capture"} and not self.host_ready:
                 self.pending = args
                 self.state.setText("等待助手浏览器")
@@ -1399,6 +1513,7 @@ def main():
     application.setStyle("Fusion")
     application.setStyleSheet(STYLES)
     window = AssistantApp()
+    window.art.load()
     window.exit_guard = GuiExitGuard()
     window.show()
     application.aboutToQuit.connect(window.exit_guard.arm)

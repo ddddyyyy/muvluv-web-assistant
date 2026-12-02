@@ -2,9 +2,20 @@
 
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Literal
 
 from .shop import Matches, Point, ShopProfile, ShopSweep
+
+
+MAZE_TEMPLATES = Path(".local/maze-templates")
+
+
+def maze_manifests(explicit: Path | None, directory: Path = MAZE_TEMPLATES) -> list[Path]:
+    if explicit is not None:
+        return [explicit]
+    default = directory / "manifest.toml"
+    return [default] if default.is_file() else sorted(directory.glob("area-*.toml"))
 
 
 class Kind(Enum):

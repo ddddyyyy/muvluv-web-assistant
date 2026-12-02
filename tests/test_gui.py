@@ -149,6 +149,10 @@ class GuiTests(unittest.TestCase):
         args = launch.call_args.args[0]
         self.assertEqual(args[0], "maze")
         self.assertIn("--resume", args)
+        summary = self.app.run_summary.text()
+        self.assertIn("3 轮 · 继续迷宫探索", summary)
+        self.app.set_field("rounds", "4")
+        self.assertEqual(self.app.run_summary.text(), summary)
         self.assertNotIn("--auto-enter", args)
         self.assertEqual(args[args.index("--rounds") + 1], "3")
         self.assertEqual(self.app.get("mode"), "自动进入")
@@ -213,6 +217,45 @@ class GuiTests(unittest.TestCase):
             self.assertFalse(self.app.save())
         self.assertEqual(self.app.scheme_name, "默认方案")
         self.assertNotIn("改名", self.app.presets)
+
+    def test_library_uses_drafts_and_preserves_closed_tabs_after_reload(self):
+        from muvluv_assistant import gui
+        for name in ("活动", "训练"):
+            with patch.object(gui.QInputDialog, "getText", return_value=(name, True)):
+                self.assertTrue(self.app.new_scheme())
+        self.app.close_scheme(0)
+        self.app.set_field("rounds", "7")
+        self.app.open_scheme("活动")
+        self.assertIn("迷宫 7 轮", self.app.scheme_summary("训练"))
+        self.assertTrue(self.app.rename_scheme("活动", "本周活动"))
+        self.assertEqual(self.app.open_schemes(), ["本周活动", "训练"])
+        self.app.load()
+        self.assertEqual(self.app.open_schemes(), ["本周活动", "训练"])
+        self.assertIn("默认方案", self.app.presets)
+        self.assertEqual(self.app.banner.context.text(), "本周活动")
+        with (patch.object(gui.QInputDialog, "getText", return_value=("失败方案", True)),
+              patch.object(Path, "replace", side_effect=OSError("unwritable")),
+              patch.object(self.app, "error")):
+            self.assertFalse(self.app.new_scheme())
+        self.assertEqual(self.app.scheme_name, "本周活动")
+        self.assertNotIn("失败方案", self.app.presets)
+
+    def test_area_choices_follow_manifest_and_manual_mode(self):
+        manifest = Path(self.directory) / "maze.toml"
+        manifest.write_text('[[scenes]]\nkind="ready"\nfloor="A2"\n', encoding="utf-8")
+        self.app.set_field("maze_templates", str(manifest))
+        area = self.app.fields["floor"]
+        self.app.set_field("floor", "old")
+        area.showPopup()
+        area.hidePopup()
+        self.assertEqual([area.itemText(i) for i in range(area.count())], ["", "A2", "old"])
+        self.assertEqual(self.app.get("floor"), "old")
+        self.app.set_field("floor", "A2")
+        self.app.set_field("mode", "手动准备")
+        self.assertFalse(area.isEnabled())
+        self.assertNotIn("--floor", self.app.command("maze"))
+        args = self.app.command("maze", resume_maze=True)
+        self.assertEqual(args[args.index("--floor") + 1], "A2")
 
     def test_direct_report_selection_feedback_and_save(self):
         self.assertNotIn("daily_ii_mode", self.app.fields)
