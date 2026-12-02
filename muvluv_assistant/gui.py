@@ -38,15 +38,13 @@ LABELS = {"all": "全属性", "aggressive": "Aggressive", "smart": "Smart", "shy
 STYLES = """
 QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #202b3c; background: white; }
 QMainWindow { background: white; }
-QFrame#header { background: #eef2f6; border: 0; border-bottom: 1px solid #d5dde5; }
+QFrame#header, QWidget#sidebar, QWidget#workspace { background: #eef2f6; border: 0; }
 QWidget#presetPanel, QWidget#windowControls, QTabBar#schemes { background: transparent; }
 QToolButton[caption="true"] { border: 0; background: transparent; font-family: "Segoe MDL2 Assets"; font-size: 10px; }
 QFrame#actionBar { background: white; border-top: 1px solid #d5dde5; }
 QToolButton[caption="true"]:hover { background: #e3eef7; }
 QToolButton[caption="true"]:pressed { background: #cbddea; }
 QToolButton#closeWindow:hover { background: #f7c8d1; }
-QWidget#sidebar { background: white; border-right: 1px solid #d5dce6; }
-QWidget#workspace { background: #ebeff4; }
 QWidget#sheet { background: white; border-top: 2px solid #c9ddeb; }
 QLabel#sceneEnglish { font: italic bold 32px Arial; color: #9bb8d5; }
 QLabel { background: transparent; }
@@ -100,10 +98,10 @@ QTabBar::tab { margin: 2px 3px 3px 0; padding: 6px 12px; color: #485975; backgro
                border: 1px solid #c1cbe0; border-bottom: 2px solid #b5c2d6; border-radius: 7px; }
 QTabBar::tab:hover { color: #07518b; background: #e9f6ff; border-color: #77bced; }
 QTabBar::tab:selected { color: #07518b; background: #e0f3ff; border-color: #77bced; border-bottom-color: #007cca; }
-QTabBar#schemes::tab { background: transparent; border: 0; border-bottom: 2px solid transparent;
-                       border-radius: 0; margin: 0; padding: 8px 12px; }
+QTabBar#schemes::tab { background: transparent; border: 0; border-radius: 5px;
+                       margin: 3px 2px; padding: 6px 12px; }
 QTabBar#schemes::tab:hover { background: #e2e9f0; }
-QTabBar#schemes::tab:selected { color: #155886; font-weight: 600; border-bottom-color: #287db1; }
+QTabBar#schemes::tab:selected { color: #155886; font-weight: 600; background: white; }
 QTabBar#schemes::tab:disabled { color: #758394; }
 QTabBar::tab:disabled { background: #f2f4f8; color: #8996a8; border-color: #d6deea; }
 QTabBar::close-button { image: url("$CLOSE"); width: 16px; height: 16px; border-radius: 4px; }
@@ -473,7 +471,7 @@ class AssistantApp(QMainWindow):
         header = self.title_bar = QFrame()
         header.setObjectName("header")
         self.title_grid = QGridLayout(header)
-        self.title_grid.setContentsMargins(12, 0, 0, 1)
+        self.title_grid.setContentsMargins(12, 0, 0, 0)
         self.title_grid.setSpacing(6)
         self.title_grid.setColumnStretch(1, 1)
         self.title_avatar = QLabel()
