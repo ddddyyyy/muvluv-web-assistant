@@ -1530,7 +1530,11 @@ class AssistantApp(QMainWindow):
 
 def main():
     os.chdir(ROOT)
+    if sys.platform == "win32":
+        from ctypes import windll
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("MuvLuv.GirlsGarden.WebAssistant")
     application = QApplication(sys.argv)
+    application.setWindowIcon(QIcon(str(ROOT / "muvluv_assistant/assets/gui/meru.ico")))
     application.setStyle("Fusion")
     application.setStyleSheet(STYLES)
     window = AssistantApp()

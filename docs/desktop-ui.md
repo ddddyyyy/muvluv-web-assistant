@@ -2,6 +2,8 @@
 
 ## 启动与使用
 
+桌面窗口使用桃園める的 Q 版头像。图标参考[官方角色立绘](https://muvluv-girls-garden.com/img/team_01_thum_meru.webp)重新绘制，包含 16 至 256 像素的透明图层。Windows 任务栏使用独立的助手应用标识。
+
 Windows 双击仓库根目录的 `open-gui.cmd`，或在仓库根目录运行：
 
 ```powershell
