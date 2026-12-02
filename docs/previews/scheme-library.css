@@ -52,9 +52,16 @@ section.card { border-image: linear-gradient(90deg,var(--blue) 44px,var(--line) 
 .row:last-child { border: 0; }
 output { font-weight: 700; }
 .aux,.tag { color: #175f9b; }
-.reports { flex-wrap: wrap; margin-top: 12px; gap: 8px; }
-.report-item { gap: 8px; padding: 4px 12px 4px 4px; background: #edf3fa; font: 700 13px Arial,sans-serif; }
-.report { width: 38px; height: 38px; object-fit: contain; }
+aside button { display: block; width: 100%; border: 0; padding: 10px 16px; text-align: left; }
+.hero.training { background-image: url("https://muvluv-girls-garden.com/img/world_04.webp"); }
+#tiers { margin-top: 10px; }
+.reports { display: grid; grid-template-columns: repeat(auto-fit,minmax(104px,1fr)); margin-top: 12px; gap: 8px; }
+.attribute { display: grid; grid-template-columns: 1fr 1fr; }
+.attribute button { padding: 3px; }
+.attribute button:first-child { grid-column: span 2; display: grid; justify-items: center; font-weight: 600; }
+.attribute [aria-pressed="true"] { background: #edf6ff; border-top: 3px solid #1264a8; padding-top: 1px; }
+.attribute img { width: 44px; height: 44px; }
+.attribute small { font-size: 12px; }
 dialog { color: var(--ink); width: min(640px,94vw); padding: 0 24px 20px; border: 0; box-shadow: 0 20px 70px #14294144; }
 dialog::backdrop { background: #182a4588; }
 .library-head { padding: 18px 22px; margin: 0 -24px 16px; background: #d4e6f6 url("https://muvluv-girls-garden.com/img/world_02.webp") right 62%/55% auto no-repeat; }

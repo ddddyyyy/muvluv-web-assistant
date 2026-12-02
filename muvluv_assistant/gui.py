@@ -263,16 +263,18 @@ def button(text, callback, primary=False, quiet=False):
 
 
 class OrderedOptions(QWidget):
-    def __init__(self, values, selected):
+    def __init__(self, values, selected, icon_group="badges"):
         super().__init__()
         self.values = tuple(values)
+        self.icon_dir = ROOT / "muvluv_assistant/assets/gui/attributes" / icon_group
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         self.listbox = QListWidget()
+        self.listbox.setIconSize(QSize(40, 40))
         self.listbox.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.listbox.setMinimumHeight(160)
-        self.listbox.setMaximumHeight(180)
+        self.listbox.setMinimumHeight(235)
+        self.listbox.setMaximumHeight(300)
         layout.addWidget(self.listbox, 1)
         actions = QVBoxLayout()
         actions.setSpacing(8)
@@ -281,6 +283,7 @@ class OrderedOptions(QWidget):
         actions.addWidget(button("全选", self.listbox.selectAll))
         actions.addWidget(button("清空", self.listbox.clearSelection))
         layout.addLayout(actions)
+        self.listbox.itemSelectionChanged.connect(self.update_ranks)
         self.restore({"order": values, "selected": selected})
 
     def snapshot(self):
@@ -293,12 +296,22 @@ class OrderedOptions(QWidget):
         self.listbox.clear()
         for value in order:
             item = QListWidgetItem(LABELS[value], self.listbox)
-            report = self.property("report")
-            if report:
-                item.setIcon(QIcon(str(Path(__file__).parent / f"assets/skill-reports/{report}/{value}.png")))
-                self.listbox.setIconSize(QSize(38, 44))
+            path = str(self.icon_dir / f"{value}.svg")
+            icon = QIcon(path)
+            icon.addFile(path, mode=QIcon.Mode.Selected)
+            item.setIcon(icon)
             item.setData(Qt.ItemDataRole.UserRole, value)
             item.setSelected(value in state.get("selected", []))
+
+    def update_ranks(self):
+        rank = 0
+        for index in range(self.listbox.count()):
+            item = self.listbox.item(index)
+            name = LABELS[item.data(Qt.ItemDataRole.UserRole)]
+            if item.isSelected():
+                rank += 1
+                name = f"✓ {rank}  {name}"
+            item.setText(name)
 
     def move(self, direction):
         state = self.snapshot()
@@ -549,16 +562,14 @@ class AssistantApp(QMainWindow):
             report_page = QWidget()
             report_layout = column(report_page, 12)
             reports.addTab(report_page, f"技能报告 {report.upper()}")
-            picker = OrderedOptions(MATERIALS, MATERIALS)
-            picker.setProperty("report", report)
+            picker = OrderedOptions(MATERIALS, MATERIALS, icon_group=report)
             picker.listbox.setViewMode(QListView.ViewMode.IconMode)
             picker.listbox.setResizeMode(QListView.ResizeMode.Adjust)
             picker.listbox.setMovement(QListView.Movement.Static)
-            picker.listbox.setGridSize(QSize(116, 98))
+            picker.listbox.setGridSize(QSize(140, 88))
             picker.listbox.setSpacing(6)
             picker.listbox.setMinimumHeight(240)
             picker.listbox.setMaximumHeight(340)
-            picker.restore(picker.snapshot())
             self.orders[f"daily_{report}"] = picker
             feedback = label("", "muted")
             self.purchase_feedback[report] = feedback

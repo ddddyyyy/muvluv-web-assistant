@@ -4,22 +4,86 @@
 <link rel="stylesheet" href="scheme-library.css">
 <header><span class="wordmark">Muv-Luv<span>Girls Garden</span></span><b>少女庭园 <em>/</em> 网页助手</b> <span class="end state">● 游戏已连接</span></header>
 <div class="bar"><b>方案</b><button id="daily">日常方案</button><button id="event">活动方案</button><button class="end" id="manage">▤　方案管理</button></div>
-<div class="shell"><aside><div>方案信息</div><div class="selected">迷宫周回</div><div>模拟训练</div><div>通用推图</div><hr><div>运行</div><div>诊断工具</div><div>设置</div><div class="campus" aria-hidden="true"></div></aside>
+<div class="shell"><aside><div>方案信息</div><button id="mazePage">迷宫周回</button><button id="trainingPage">模拟训练</button><div>通用推图</div><hr><div>运行</div><div>诊断工具</div><div>设置</div><div class="campus" aria-hidden="true"></div></aside>
 <main><div class="hero"><div class="hero-copy"><small id="crumb"></small><div class="latin" aria-hidden="true">MAZE</div><h1>迷宫周回</h1></div></div>
-<div class="actions"><span class="muted">已保存</span><span class="end control">保存修改</span><strong class="primary control">▷　运行迷宫周回</strong></div>
-<section class="card"><h3>基本设置 <i>Settings</i></h3><div class="row"><strong>周回次数</strong><output id="rounds"></output></div><div class="row"><strong>启动方式</strong><output id="mode"></output></div><div class="row"><small>接管游戏中已开始的这一轮</small><span class="aux">继续迷宫探索 ›</span></div></section>
-<section class="card"><h3>结算采购 <i>Supply</i></h3><small>优先采购技能报告 II，再采购技能报告 I</small><div class="reports" id="reports"></div></section><div class="card">高级设置　›</div>
+<div class="actions"><span class="muted" id="status"></span><button class="end" id="save">保存修改</button><strong class="primary control" id="run"></strong></div>
+<section class="card" id="basic"><h3>基本设置 <i>Settings</i></h3><div class="row"><strong>周回次数</strong><output id="rounds"></output></div><div class="row"><strong>启动方式</strong><output id="mode"></output></div><div class="row"><small>接管游戏中已开始的这一轮</small><span class="aux">继续迷宫探索 ›</span></div></section>
+<section class="card"><h3 id="pickerTitle"></h3><p id="hint" class="muted"></p><div id="tiers"><button id="ii">技能报告 II</button> <button id="i">技能报告 I</button></div><div class="reports" id="reports"></div><small id="empty" role="status"></small></section><div class="card">高级设置　›</div>
 </main></div>
 <dialog id="library"><div class="library-head"><div class="latin" aria-hidden="true">PROFILES</div><h2>方案管理</h2></div><p class="muted">每套方案分别保存迷宫周回、模拟训练和通用推图的配置。</p>
 <div class="list" id="options"></div><div class="row"><span class="aux">基于当前方案新建</span><span class="muted">重命名　 ·　 删除</span></div>
 <footer><button id="back">关闭</button><button class="primary" id="open">打开所选方案</button></footer></dialog>
 <script>
-const schemes = [
-  {name:'日常方案', rounds:3, mode:'自动进入', training:'全属性 → Smart', reports:['smart','cute','shy']},
-  {name:'活动方案', rounds:1, mode:'手动准备', training:'Cute → Shy', reports:['cute','shy','smart']}
-];
 const byId = id => document.getElementById(id);
+const materials = ['aggressive','smart','shy','cute','comical','clever'];
+const trainingTypes = ['all','aggressive','smart','shy','cute'];
+const label = key => key === 'all' ? '全属性' : key[0].toUpperCase() + key.slice(1);
+function options(keys, selected) {
+  return [...selected,...keys.filter(key => !selected.includes(key))].map(key => ({key, on:selected.includes(key)}));
+}
+const schemes = [
+  {name:'日常方案', rounds:3, mode:'自动进入', badges:options(trainingTypes,['all','smart']), ii:options(materials,['smart','cute','shy']), i:options(materials,['aggressive','cute'])},
+  {name:'活动方案', rounds:1, mode:'手动准备', badges:options(trainingTypes,['cute','shy']), ii:options(materials,['cute','shy','smart']), i:options(materials,['clever'])}
+];
 let current = 0;
+let training = false;
+let tier = 'ii';
+function renderPicker() {
+  const scheme = schemes[current];
+  const group = training ? 'badges' : tier;
+  const items = scheme[group];
+  const title = training ? '模拟训练' : '迷宫周回';
+  byId('mazePage').classList.toggle('selected', !training);
+  byId('trainingPage').classList.toggle('selected', training);
+  document.querySelector('h1').textContent = title;
+  document.querySelector('.hero .latin').textContent = training ? 'TRAINING' : 'MAZE';
+  document.querySelector('.hero').classList.toggle('training', training);
+  byId('basic').hidden = byId('tiers').hidden = training;
+  byId('run').textContent = '▷　运行' + title;
+  byId('pickerTitle').textContent = training ? '训练属性' : '结算采购';
+  byId('hint').textContent = training ? '按所选顺序执行训练。' : '先采购报告 II，再采购报告 I。';
+  byId('status').textContent = scheme.dirty ? '有未保存的修改' : '已保存';
+  byId('ii').classList.toggle('current', tier === 'ii');
+  byId('i').classList.toggle('current', tier === 'i');
+  let rank = 0;
+  const cards = items.map((item,index) => {
+    const card = document.createElement('div');
+    card.className = 'attribute';
+    const choose = document.createElement('button');
+    choose.setAttribute('aria-pressed', String(item.on));
+    const img = document.createElement('img');
+    img.src = '../../muvluv_assistant/assets/gui/attributes/' + group + '/' + item.key + '.svg';
+    img.alt = '';
+    const badge = document.createElement('small');
+    badge.textContent = item.on ? '✓ ' + (++rank) : '未选';
+    choose.append(img, label(item.key), badge);
+    function update(focusSelector) {
+      scheme.dirty = true;
+      renderPicker();
+      byId('reports').querySelector(focusSelector)?.focus();
+    }
+    choose.dataset.key = item.key;
+    choose.onclick = () => {
+      item.on = !item.on;
+      update('[data-key="' + item.key + '"]');
+    };
+    card.append(choose);
+    for (const [step, verb] of [[-1,'上移'],[1,'下移']]) {
+      const move = document.createElement('button');
+      move.textContent = step < 0 ? '↑' : '↓';
+      move.setAttribute('aria-label', verb + label(item.key));
+      move.disabled = index + step < 0 || index + step >= items.length;
+      move.onclick = () => {
+        [items[index],items[index+step]] = [items[index+step],items[index]];
+        update('[data-key="' + item.key + '"]');
+      };
+      card.append(move);
+    }
+    return card;
+  });
+  byId('reports').replaceChildren(...cards);
+  byId('empty').textContent = rank ? '' : '请至少选择一种' + (training ? '训练属性。' : '优先采购的技能报告。');
+}
 function selectScheme(index) {
   current = index;
   const s = schemes[index];
@@ -27,31 +91,24 @@ function selectScheme(index) {
   byId('crumb').textContent = s.name + '　/　功能设置';
   byId('rounds').textContent = s.rounds + ' 轮';
   byId('mode').textContent = s.mode;
-  byId('reports').replaceChildren(...s.reports.map(type => {
-    const image = document.createElement('img');
-    image.src = '../../muvluv_assistant/assets/skill-reports/ii/' + type + '.png';
-    image.alt = type;
-    image.title = type;
-    image.className = 'report';
-    const item = document.createElement('span');
-    item.className = 'report-item';
-    const name = document.createElement('b');
-    name.textContent = type[0].toUpperCase() + type.slice(1);
-    item.append(image, name);
-    return item;
-  }));
+  renderPicker();
 }
 function showLibrary() {
   byId('options').replaceChildren(...schemes.map((s,i) => {
     const row = document.createElement('label');
     row.className = 'option';
-    row.innerHTML = '<input type="radio" name="scheme" value="'+i+'"><span><b>'+s.name+'</b> <span class="tag">'+(i === current ? '当前' : '')+'</span><small>迷宫 '+s.rounds+' 轮 · '+s.mode+'　|　训练 '+s.training+'</small></span>';
+    const summary = s.badges.filter(item => item.on).map(item => label(item.key)).join(' → ') || '未选择';
+    row.innerHTML = '<input type="radio" name="scheme" value="'+i+'"><span><b>'+s.name+'</b> <span class="tag">'+(i === current ? '当前' : '')+'</span><small>迷宫 '+s.rounds+' 轮 · '+s.mode+'　|　训练 '+summary+'</small></span>';
     row.firstChild.checked = i === current;
     return row;
   }));
   byId('library').showModal();
 }
 byId('daily').onclick = () => selectScheme(0);
+byId('mazePage').onclick = () => { training = false; renderPicker(); };
+byId('trainingPage').onclick = () => { training = true; renderPicker(); };
+for (const key of ['i','ii']) byId(key).onclick = () => { tier = key; renderPicker(); };
+byId('save').onclick = () => { schemes[current].dirty = false; renderPicker(); };
 byId('event').onclick = () => selectScheme(1);
 byId('manage').onclick = showLibrary;
 byId('back').onclick = () => byId('library').close();

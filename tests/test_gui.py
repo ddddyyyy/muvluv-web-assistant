@@ -241,6 +241,44 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.app.orders["daily_i"].snapshot()["selected"][0], "cute")
         self.assertNotIn("daily_ii_mode", self.app.snapshot()["fields"])
 
+    def test_ranked_icons_follow_each_scheme_and_command(self):
+        from muvluv_assistant import gui
+        first = {"daily_ii": ["smart", "shy"], "daily_i": ["cute"], "training": ["all", "smart"]}
+        second = {"daily_ii": ["clever"], "daily_i": ["comical", "cute"], "training": ["shy", "cute"]}
+
+        def configure(choices):
+            for key, selected in choices.items():
+                self.app.orders[key].restore({"order": selected, "selected": selected})
+            self.assertTrue(self.app.save())
+
+        def verify(choices):
+            for key, selected in choices.items():
+                picker = self.app.orders[key]
+                self.assertEqual(picker.snapshot()["selected"], selected)
+                for index in range(picker.listbox.count()):
+                    item = picker.listbox.item(index)
+                    value = item.data(gui.Qt.ItemDataRole.UserRole)
+                    prefix = f"✓ {selected.index(value) + 1}  " if value in selected else ""
+                    self.assertEqual(item.text(), prefix + gui.LABELS[value])
+                    self.assertFalse(item.icon().pixmap(40, 40).isNull())
+                task = "training" if key == "training" else "maze"
+                flag = "--types" if key == "training" else "--" + key.replace("_", "-") + "-priority"
+                args = self.app.command(task)
+                start = args.index(flag) + 1
+                end = next((i for i in range(start, len(args)) if args[i].startswith("--")), len(args))
+                self.assertEqual(args[start:end], selected)
+
+        configure(first)
+        with patch.object(gui.QInputDialog, "getText", return_value=("活动", True)):
+            self.app.new_scheme()
+        configure(second)
+        self.app.load()
+        verify(second)
+        self.app.open_scheme("默认方案")
+        verify(first)
+        self.app.open_scheme("活动")
+        verify(second)
+
     def test_scheme_management_rename_and_delete_survive_reload(self):
         from muvluv_assistant import gui
         with patch.object(gui.QInputDialog, "getText", return_value=("活动", True)):
