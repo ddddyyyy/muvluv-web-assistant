@@ -11,6 +11,7 @@ from threading import Thread, Timer
 from time import monotonic, sleep
 from weakref import WeakSet
 
+from . import __version__
 from .process_owner import ProcessOwner
 from .maze import maze_manifests
 from .workspace_art import SceneArt, SceneHeader
@@ -48,7 +49,8 @@ QToolButton#closeWindow:hover { background: #f7c8d1; }
 QWidget#sheet { background: white; border-top: 2px solid #c9ddeb; }
 QLabel#sceneEnglish { font: italic bold 32px Arial; color: #9bb8d5; }
 QLabel { background: transparent; }
-QLabel#brand { font: italic bold 21px Arial; color: #151e2f; }
+QLabel#brand { font-size: 16px; font-weight: 700; color: #202b3c; }
+QLabel#appVersion { font-size: 12px; color: #586b80; }
 QLabel#title { font-size: 23px; font-weight: 700; }
 QLabel#section { font-size: 15px; font-weight: 600; }
 QLabel#muted, QLabel#saveStatus { color: #5a6c85; }
@@ -475,7 +477,8 @@ class AssistantApp(QMainWindow):
         self.title_grid.setSpacing(6)
         self.title_grid.setColumnStretch(1, 1)
         self.title_avatar = QLabel()
-        self.title_avatar.setPixmap(QIcon(str(ROOT / "muvluv_assistant/assets/gui/meru.ico")).pixmap(QSize(28, 28)))
+        meru = QIcon(str(ROOT / "muvluv_assistant/assets/gui/meru.ico"))
+        self.title_avatar.setPixmap(meru.pixmap(QSize(28, 28)))
         self.title_avatar.setAccessibleName("少女庭园助手")
         self.title_grid.addWidget(self.title_avatar, 0, 0)
         self.build_presets()
@@ -510,8 +513,22 @@ class AssistantApp(QMainWindow):
         outer.addLayout(body, 1)
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(144)
+        sidebar.setFixedWidth(184)
         nav = column(sidebar, 12, 4)
+        identity = QHBoxLayout()
+        identity.setSpacing(8)
+        portrait = QLabel()
+        portrait.setPixmap(meru.pixmap(QSize(56, 56), self.devicePixelRatioF()))
+        portrait.setAccessibleName("桃園める")
+        identity.addWidget(portrait)
+        details = column(spacing=2)
+        details.addStretch()
+        details.addWidget(label("少女庭园助手", "brand"))
+        details.addWidget(label(f"版本 v{__version__}", "appVersion"))
+        details.addStretch()
+        identity.addLayout(details, 1)
+        nav.addLayout(identity)
+        nav.addSpacing(12)
         self.nav_buttons = {}
         for name in PAGES:
             item = button(name, lambda checked=False, key=name: self.show_page(key))
@@ -519,7 +536,7 @@ class AssistantApp(QMainWindow):
             item.setCheckable(True)
             nav.addWidget(item)
             self.nav_buttons[name] = item
-        nav.addStretch()
+        nav.addStretch(1)
         self.manage_button = button("方案管理", self.manage_schemes)
         nav.addWidget(self.manage_button)
         nav.addWidget(button("打开游戏", self.open_game))
