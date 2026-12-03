@@ -94,6 +94,17 @@ class Vision:
         with manifest.open("rb") as file:
             data = tomllib.load(file)
         templates = load_templates(manifest.parent, data["templates"])
+        # Older local profiles only observed these Daily tabs while locked.
+        # Supply the unlocked state so existing installations can open them.
+        for name, x in (("disk", 478), ("unit", 632)):
+            available = f"{name}_off"
+            if f"{name}_on" in templates and available not in templates:
+                templates.update(load_templates(Path(__file__).with_name("assets") / "shop", {
+                    available: {
+                        "file": f"{name}_available.png", "region": [x, 100, 153, 48],
+                        "threshold": 0.9, "min_light": 190,
+                    },
+                }))
         scenes = []
         for spec in data["scenes"]:
             scenes.append(Scene(
@@ -127,7 +138,15 @@ class Vision:
         pages = []
         markers = {spec["zero"], spec["done"]}
         for page in spec["pages"]:
-            tabs = tuple(Tab(**tab) for tab in page["tabs"])
+            tabs = []
+            for tab in page["tabs"]:
+                tab = dict(tab)
+                if "available" not in tab and tab["selected"] in ("disk_on", "unit_on"):
+                    available = tab["selected"].replace("_on", "_off")
+                    if available in templates:
+                        tab["available"] = available
+                tabs.append(Tab(**tab))
+            tabs = tuple(tabs)
             slots = tuple(
                 Slot(tuple(slot["enabled"]), tuple(slot["disabled"]), slot.get("material"))
                 for slot in page["slots"]

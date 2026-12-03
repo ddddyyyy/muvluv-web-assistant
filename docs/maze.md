@@ -114,3 +114,5 @@ python -m unittest discover -s tests -p "test_maze*.py" -v
 ```
 
 设置环境变量 `MUVLUV_TEST_BROWSER=1` 可在安装了 Chrome 的机器上运行浏览器集成用例。用例模拟嵌套 iframe，验证截图映射、画布移动和页面内遮挡。实际 FANZA X 页面与浏览器被其他窗口遮挡时的表现需要单独实测。
+
+Daily 的磁盘与单位页签解锁后，旧配置中仅记录 selected 和 locked 的页签会自动补入程序内置的可点击模板，随后按原有商店流程扫描。自定义配置已提供 available 时优先使用其配置。用户暂停截图回放确认磁盘按钮位于 (554.5, 124)，旧锁定样本保持不可点击；解锁页的实际购物仍待验证。
