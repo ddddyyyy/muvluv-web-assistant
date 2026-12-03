@@ -14,6 +14,7 @@ from weakref import WeakSet
 from . import __version__
 from .process_owner import ProcessOwner
 from .maze import maze_manifests
+from .shop import SHOP_TYPES
 from .workspace_art import SceneArt, SceneHeader
 
 from PySide6.QtCore import Qt, QEvent, QTimer, QRect, Signal, QSize
@@ -34,7 +35,7 @@ GLOBAL_FIELDS = {"profile", "browser", "failure_enabled", "failure_dir"}
 MATERIALS = ("aggressive", "smart", "shy", "cute", "comical", "clever")
 TYPES = ("all", "aggressive", "smart", "shy", "cute")
 LABELS = {"all": "全属性", "aggressive": "Aggressive", "smart": "Smart", "shy": "Shy",
-          "cute": "Cute", "comical": "Comical", "clever": "Clever"}
+          "cute": "Cute", "comical": "Comical", "clever": "Clever", "physical": "物理", "energy": "能量", "agile": "敏捷"}
 
 STYLES = """
 QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #202b3c; background: white; }
@@ -737,6 +738,14 @@ class AssistantApp(QMainWindow):
             report_layout.addWidget(picker)
             picker.listbox.itemSelectionChanged.connect(lambda key=report: self.update_purchase(key))
             self.update_purchase(report)
+        for category, title in (("equipment", "装备"), ("artifact", "圣遗物")):
+            page = QWidget()
+            layout = column(page, 20)
+            reports.addTab(page, title)
+            layout.addWidget(label("选择优先页签并调整顺序，未选页签随后按原顺序处理。", "muted"))
+            picker = OrderedOptions(SHOP_TYPES, SHOP_TYPES)
+            self.orders[f"{category}_priority"] = picker
+            layout.addWidget(picker)
         options = QWidget()
         tabs.addTab(options, "高级设置")
         advanced = column(options, 20)
@@ -1295,6 +1304,10 @@ class AssistantApp(QMainWindow):
                 if not values:
                     raise ValueError("请至少选择一种优先采购的技能报告")
                 args += [f"--daily-{report}-priority", *values]
+            for category in ("equipment", "artifact"):
+                values = self.orders[f"{category}_priority"].snapshot()["selected"]
+                if values:
+                    args += [f"--{category}-priority", *values]
         if task == "training":
             values = self.orders["training"].snapshot()["selected"]
             if not values:

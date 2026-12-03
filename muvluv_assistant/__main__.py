@@ -18,7 +18,7 @@ from .browser import (
     find_ready_game, open_assistant_browser,
 )
 from .maze import Kind, MazeRun, MAZE_TEMPLATES, maze_manifests
-from .shop import DAILY_MATERIALS
+from .shop import DAILY_MATERIALS, SHOP_TYPES
 from .training import DEFAULT_TEMPLATES, TRAINING_TYPES, TrainingRun, TrainingVision
 from .vision import HEIGHT, WIDTH, Vision
 from .progress import DEFAULT_PROGRESS_TEMPLATES, ProgressVision, run_progress
@@ -48,6 +48,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     maze.add_argument("--floor", help="expected starting area for automatic entry or takeover")
     maze.add_argument("--daily-i-priority", nargs="+", choices=DAILY_MATERIALS, help="Report I purchase order")
     maze.add_argument("--daily-ii-priority", nargs="+", choices=DAILY_MATERIALS, help="Report II purchase order")
+    maze.add_argument("--equipment-priority", nargs="+", choices=SHOP_TYPES, help="equipment tab priority")
+    maze.add_argument("--artifact-priority", nargs="+", choices=SHOP_TYPES, help="artifact tab priority")
     training = commands.add_parser("training", help="advance each selected Battle Simulate category until defeated or unavailable")
     training.add_argument("--types", nargs="+", choices=TRAINING_TYPES, default=TRAINING_TYPES)
     training.add_argument("--templates", type=Path, default=DEFAULT_TEMPLATES)
@@ -469,6 +471,16 @@ def main(argv: list[str] | None = None) -> int:
                 if profile.shop_profile is None:
                     raise ValueError("Daily priorities need a settlement shop in the selected templates")
                 profile.shop_profile = profile.shop_profile.with_daily_priorities(priorities)
+        page_priorities = {
+            key: order for key, order in (
+                ("equipment", args.equipment_priority), ("artifact", args.artifact_priority),
+            ) if order is not None
+        }
+        if page_priorities:
+            for profile in profiles:
+                if profile.shop_profile is None:
+                    raise ValueError("tab priorities require a settlement shop")
+                profile.shop_profile = profile.shop_profile.with_page_priorities(page_priorities)
         if args.resume and len(start_profiles(profiles, args.floor)) != 1:
             raise ValueError("mid-run takeover needs --floor when several areas are installed")
         return open_browser(args, profiles)

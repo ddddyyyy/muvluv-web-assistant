@@ -183,6 +183,23 @@ class GuiTests(unittest.TestCase):
             self.assertGreaterEqual(help_text.height(), help_text.heightForWidth(help_text.width()))
             self.assertEqual(self.app.scroll.horizontalScrollBar().maximum(), 0)
 
+    def test_shop_type_priorities_persist_and_generate_independent_arguments(self):
+        self.app.orders["equipment_priority"].restore({
+            "order": ["agile", "physical", "energy"], "selected": ["agile"],
+        })
+        self.app.orders["artifact_priority"].restore({
+            "order": ["energy", "physical", "agile"], "selected": ["energy", "physical"],
+        })
+        self.assertTrue(self.app.save())
+        self.app.orders["equipment_priority"].restore({
+            "order": ["physical", "energy", "agile"], "selected": ["physical"],
+        })
+        self.app.load()
+        args = self.app.command("maze")
+        self.assertEqual(args[args.index("--equipment-priority") + 1], "agile")
+        start = args.index("--artifact-priority") + 1
+        self.assertEqual(args[start:start + 2], ["energy", "physical"])
+
     def test_configuration_roundtrip_and_training_order(self):
         picker = self.app.orders["training"]
         picker.restore({"order": ["smart", "all", "cute"], "selected": ["smart", "cute"]})

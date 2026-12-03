@@ -10,6 +10,7 @@ UNMARKED_SLOT_GRACE = 3.0
 TAB_CONFIRM_RADIUS = 3.0
 DAILY_MATERIALS = ("aggressive", "smart", "shy", "cute", "comical", "clever")
 DAILY_REPORT_PAGES = ("skill_i", "skill_ii")
+SHOP_TYPES = ("physical", "energy", "agile")
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,26 @@ class ShopProfile:
     pages: tuple[ShopPage, ...]
     zero: str
     done: str
+
+    def with_page_priorities(self, priorities: dict[str, list[str]]) -> "ShopProfile":
+        pages = list(self.pages)
+        for category, order in priorities.items():
+            if category not in ("equipment", "artifact"):
+                raise ValueError(f"unknown shop category: {category}")
+            if not isinstance(order, list) or any(key not in SHOP_TYPES for key in order):
+                raise ValueError(f"{category}: expected physical, energy or agile")
+            if len(set(order)) != len(order):
+                raise ValueError(f"{category}: priority types must be unique")
+            indices = [i for i, page in enumerate(pages) if page.name.startswith(category + "_")]
+            group = [pages[i] for i in indices]
+            names = [page.name for page in group]
+            if any(names.count(f"{category}_{key}") != 1 for key in order):
+                raise ValueError(f"{category}: each priority must match one configured page")
+            ranks = {f"{category}_{key}": rank for rank, key in enumerate(order)}
+            group.sort(key=lambda page: ranks.get(page.name, len(ranks)))
+            for index, page in zip(indices, group):
+                pages[index] = page
+        return replace(self, pages=tuple(pages))
 
     def with_daily_priorities(self, priorities: dict[str, list[str]]) -> "ShopProfile":
         pages = list(self.pages)

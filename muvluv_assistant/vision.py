@@ -183,7 +183,11 @@ class Vision:
         priorities = spec.get("daily_priority", {})
         if not isinstance(priorities, dict):
             raise ValueError("shop.daily_priority must be a table")
-        return ShopProfile(tuple(pages), spec["zero"], spec["done"]).with_daily_priorities(priorities)
+        page_priorities = spec.get("page_priority", {})
+        if not isinstance(page_priorities, dict):
+            raise ValueError("shop.page_priority must be a table")
+        return (ShopProfile(tuple(pages), spec["zero"], spec["done"])
+                .with_daily_priorities(priorities).with_page_priorities(page_priorities))
 
     @staticmethod
     def _validate(scene: Scene, names: set[str], templates: dict[str, Template]) -> None:

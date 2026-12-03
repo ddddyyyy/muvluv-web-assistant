@@ -30,6 +30,22 @@ def matches(*found):
 
 
 class ShopTests(unittest.TestCase):
+    def test_equipment_and_artifact_page_priority_preserves_other_categories(self):
+        pages = tuple(page(name) for name in (
+            "daily", "mining", "equipment_physical", "equipment_energy", "equipment_agile",
+            "artifact_physical", "artifact_energy", "artifact_agile",
+        ))
+        original = ShopProfile(pages, "zero", "done")
+        ordered = original.with_page_priorities({"equipment": ["agile"], "artifact": ["energy", "physical"]})
+        self.assertEqual([p.name for p in ordered.pages], [
+            "daily", "mining", "equipment_agile", "equipment_physical", "equipment_energy",
+            "artifact_energy", "artifact_physical", "artifact_agile",
+        ])
+        self.assertEqual(original.pages, pages)
+        for order in (["agile", "agile"], ["unknown"]):
+            with self.assertRaises(ValueError):
+                original.with_page_priorities({"equipment": order})
+
     def test_legacy_daily_disk_and_unit_use_only_their_single_product(self):
         from muvluv_assistant.vision import Vision
         templates = dict.fromkeys(("zero", "done", "daily_on", "daily_off",
