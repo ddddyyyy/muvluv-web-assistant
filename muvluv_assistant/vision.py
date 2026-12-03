@@ -114,6 +114,20 @@ class Vision:
                         "threshold": 0.9, "min_light": 90, "max_light": 190,
                     },
                 }))
+        if data["templates"].get("physical_off", {}).get("file") == "active_tab_edge.png":
+            templates.update(load_templates(Path(__file__).with_name("assets") / "shop", {
+                "physical_off": {
+                    "file": "physical_available.png", "region": [171, 100, 153, 48],
+                    "threshold": 0.9, "min_light": 190,
+                },
+            }))
+        if "shop" in data and data["shop"]["zero"] == "ore_zero":
+            templates.update(load_templates(Path(__file__).with_name("assets") / "shop", {
+                "ore_zero_alternate": {
+                    "file": "ore_zero_alternate.png", "region": [1191, 40, 65, 33],
+                    "threshold": 0.98,
+                },
+            }))
         scenes = []
         for spec in data["scenes"]:
             scenes.append(Scene(
@@ -227,6 +241,8 @@ class Vision:
             return Observation(Scene("common-notice", Kind.POPUP, ()), point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
+        if "ore_zero_alternate" in matches and matches.get("ore_zero") is None:
+            matches["ore_zero"] = matches["ore_zero_alternate"]
         scenes = [
             scene for scene in self.scenes
             if all(matches[name] is not None for name in scene.require)
