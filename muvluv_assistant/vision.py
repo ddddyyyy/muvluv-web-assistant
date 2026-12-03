@@ -105,6 +105,15 @@ class Vision:
                         "threshold": 0.9, "min_light": 190,
                     },
                 }))
+        for name, x in (("disk", 478), ("unit", 632)):
+            selected = f"{name}_on"
+            if data["templates"].get(selected, {}).get("file") == "active_tab_edge.png":
+                templates.update(load_templates(Path(__file__).with_name("assets") / "shop", {
+                    selected: {
+                        "file": f"{name}_selected.png", "region": [x, 100, 153, 48],
+                        "threshold": 0.9, "min_light": 90, "max_light": 190,
+                    },
+                }))
         scenes = []
         for spec in data["scenes"]:
             scenes.append(Scene(
@@ -151,6 +160,12 @@ class Vision:
                 Slot(tuple(slot["enabled"]), tuple(slot["disabled"]), slot.get("material"))
                 for slot in page["slots"]
             )
+            if (page["name"] in ("disk", "unit")
+                    and any(tab.selected == f"{page['name']}_on" for tab in tabs)
+                    and len(slots) == 6):
+                # Legacy Daily profiles copied the six report slots into these
+                # pages. Upgrade disks and units each have only the first slot.
+                slots = slots[:1]
             if not tabs or not slots or any(not slot.enabled or not slot.disabled for slot in slots):
                 raise ValueError(f"{page['name']}: expected tabs and enabled/disabled button markers")
             if any(slot.material is not None and slot.material not in DAILY_MATERIALS for slot in slots):

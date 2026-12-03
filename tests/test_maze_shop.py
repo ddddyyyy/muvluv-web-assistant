@@ -30,6 +30,30 @@ def matches(*found):
 
 
 class ShopTests(unittest.TestCase):
+    def test_legacy_daily_disk_and_unit_use_only_their_single_product(self):
+        from muvluv_assistant.vision import Vision
+        templates = dict.fromkeys(("zero", "done", "daily_on", "daily_off",
+                                   "disk_on", "disk_off", "unit_on", "unit_off",
+                                   "disk_locked", "unit_locked", "buy", "grey"))
+        pages = [
+            {"name": name,
+             "tabs": [{"selected": "daily_on", "available": "daily_off"},
+                      {"selected": f"{name}_on", "locked": f"{name}_locked"}],
+             "slots": [{"enabled": ["buy"], "disabled": ["grey"]}] * 6}
+            for name in ("disk", "unit")
+        ]
+        profile = Vision._load_shop({"zero": "zero", "done": "done", "pages": pages}, templates)
+        for page in profile.pages:
+            self.assertEqual(len(page.slots), 1)
+            self.assertEqual(page.tabs[-1].available, f"{page.name}_off")
+        sweep = ShopSweep(profile)
+        found = {name: None for name in templates}
+        found.update(daily_on=(1, 1), disk_on=(2, 2), unit_off=(3, 3), grey=(4, 4))
+        sweep.observe(found, 0)
+        sweep.observe(found, 1)
+        action = sweep.observe(found, 2)
+        self.assertEqual((action.kind, action.point), ("tab", (3, 3)))
+
     def test_missed_tab_retries_without_extending_deadline_or_buying(self):
         sweep = ShopSweep(PROFILE)
         frame = matches("daily-off")
