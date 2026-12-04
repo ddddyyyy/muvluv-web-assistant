@@ -77,7 +77,9 @@ class TrainingVision:
                 # The white strip immediately above each arrow dims on closed days.
                 brightness = gray[y - 32:y - 21, x - 9:x + 9].mean()
                 if brightness <= 208 or brightness >= 220:
-                    cards[name] = (point, bool(brightness <= 208))
+                    # The right-edge arrow is a visual anchor. Unity can ignore
+                    # clicks there, so click well inside the card's hit area.
+                    cards[name] = ((point[0] - 180, point[1] + 30), bool(brightness <= 208))
             return TrainingScreen(kind, cards=cards)
         if kind in ("stage", "prepare"):
             button = matches["stage_prepare" if kind == "stage" else "launch"]
