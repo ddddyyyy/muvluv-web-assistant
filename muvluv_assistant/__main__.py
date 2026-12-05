@@ -1,5 +1,7 @@
 """Command-line capture, template verification and game runs."""
 
+from .runtime_log import log as print
+
 import argparse
 from copy import deepcopy
 from datetime import datetime

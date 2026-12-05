@@ -94,6 +94,8 @@ def serve(arguments: list[str]) -> int:
             raise KeyboardInterrupt
 
     class LogStream:
+        structured_logs = True
+
         def __init__(self):
             self.pending = ""
 

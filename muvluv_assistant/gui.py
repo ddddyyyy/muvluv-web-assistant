@@ -12,6 +12,7 @@ from time import monotonic, sleep
 from weakref import WeakSet
 
 from . import __version__
+from .runtime_log import timestamp_lines
 from .process_owner import ProcessOwner
 from .maze import maze_manifests
 from .shop import SHOP_TYPES
@@ -1500,7 +1501,7 @@ class AssistantApp(QMainWindow):
             self.state.setText("运行中")
 
     def append_log(self, text):
-        self.log.appendPlainText(text)
+        self.log.appendPlainText(timestamp_lines(text))
         scrollbar = self.log.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
 

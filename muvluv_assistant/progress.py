@@ -1,5 +1,7 @@
 """Advance the selected quest until story, defeat or a recognized end screen."""
 
+from .runtime_log import log as print
+
 from dataclasses import dataclass, replace
 from copy import deepcopy
 from pathlib import Path

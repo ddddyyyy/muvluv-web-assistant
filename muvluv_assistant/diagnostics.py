@@ -1,5 +1,7 @@
 """Bounded, best-effort task diagnostics; Playwright stays on the task thread."""
 
+from .runtime_log import log as print
+
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from functools import wraps
