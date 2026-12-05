@@ -130,6 +130,13 @@ class Vision:
                     "threshold": 0.98,
                 },
             }))
+        if data["templates"].get("ordinary_next", {}).get("file") == "ordinary_next.png":
+            templates.update(load_templates(Path(__file__).with_name("assets") / "maze", {
+                "ordinary_next_alternate": {
+                    "file": "ordinary_next_alternate.png", "region": [1105, 636, 98, 61],
+                    "threshold": 0.9,
+                },
+            }))
         scenes = []
         for spec in data["scenes"]:
             scenes.append(Scene(
@@ -243,6 +250,8 @@ class Vision:
             return Observation(Scene("common-notice", Kind.POPUP, ()), point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
+        if "ordinary_next_alternate" in matches and matches.get("ordinary_next") is None:
+            matches["ordinary_next"] = matches["ordinary_next_alternate"]
         if "ore_zero_alternate" in matches and matches.get("ore_zero") is None:
             matches["ore_zero"] = matches["ore_zero_alternate"]
         scenes = [
