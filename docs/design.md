@@ -122,6 +122,8 @@ GUI 执行进程在 Windows 用独立 Job Object 托管，实际解释器握手�
 
 游戏页右下角与扩展弹窗共享续播设置。静音由 Chrome 按标签页执行，游戏的音量配置继续按原值生效。详见 [扩展使用说明](https://github.com/ddddyyyy/muvluv-story-voice-extension) 和 [诊断归档](../archive/extension-diagnostics/README.md)。
 
+扩展 0.5.3 将弹窗学园图片固定为 108 × 42 CSS 像素，并恢复 0.5.1 的 22px 标题字号。简体中文、繁体中文、英语、日语和韩语的 Chrome 离线渲染均通过图片尺寸与横向溢出检查。浏览器工具栏弹窗的实机显示待用户确认。
+
 ## 待完成的验收
 
 | 阶段 | 验收条件 |
