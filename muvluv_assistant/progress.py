@@ -110,7 +110,7 @@ class ProgressRun:
         self.notice_retries = 0
         allowed = {
             "quest": {"quest", "prepare", "battle", "victory"},
-            "prepare": {"prepare", "battle"},
+            "prepare": {"prepare", "battle", "victory"},
             "battle": {"battle", "victory"},
             "victory": {"quest", "prepare", "victory"},
         }
@@ -128,7 +128,7 @@ class ProgressRun:
             return "wait", ""
         if screen.point is None:
             return "wait", ""
-        if screen.name == "victory" and self.phase in {"quest", "battle"}:
+        if screen.name == "victory" and self.phase in {"quest", "prepare", "battle"}:
             self.victories += 1
         self.phase = screen.name
         self.pending = screen.name

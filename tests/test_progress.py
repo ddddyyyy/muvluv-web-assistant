@@ -8,6 +8,18 @@ from muvluv_assistant.progress import DEFAULT_PROGRESS_TEMPLATES, ProgressRun, P
 
 
 class ProgressTests(unittest.TestCase):
+    def test_victory_after_unconfirmed_battle_advances_and_counts_once(self):
+        run = ProgressRun(0)
+        self.assertEqual(self.stable(run, "prepare", 1)[0], "click")
+        run.observe(ProgressScreen("battle", None), 4)
+        run.observe(ProgressScreen("unknown"), 5)
+        self.assertEqual(self.stable(run, "victory", 8), ("click", "victory"))
+        self.assertEqual(run.victories, 1)
+        self.assertEqual(run.observe(ProgressScreen("victory", (1150, 670)), 12), ("click", "retry victory"))
+        self.assertEqual(run.observe(ProgressScreen("victory", (1150, 670)), 12.5), ("wait", ""))
+        self.assertEqual(run.victories, 1)
+        self.assertEqual(self.stable(run, "quest", 16), ("click", "quest"))
+
     def test_main_7_18_button_recognized_without_matching_adjacent_background(self):
         path = Path(__file__).parent / "fixtures/progress/quest-7-18.png"
         patch = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
