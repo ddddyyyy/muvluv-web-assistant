@@ -107,7 +107,13 @@ class ShopSweep:
         if matches[self.profile.zero] is not None:
             return self._confirm(ShopAction("finish", "ore cleared", matches[self.profile.done]), now)
         if self.selected_by is not None:
-            if matches[self.selected_by.selected] is None:
+            tab = self.selected_by
+            if tab.locked and matches[tab.locked] is not None:
+                self.selected_by = None
+                self.last_action = None
+            elif matches[tab.selected] is not None:
+                self.selected_by = None
+            else:
                 if now >= self.tab_deadline:
                     return ShopAction("stop", "shop tab did not open")
                 tab = self.selected_by
@@ -121,7 +127,6 @@ class ShopSweep:
                     return action
                 self.last_action = None
                 return ShopAction("wait", "waiting for selected shop tab")
-            self.selected_by = None
 
         while self.index < len(self.profile.pages):
             page = self.profile.pages[self.index]

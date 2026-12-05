@@ -240,6 +240,15 @@ class TrainingRun:
                 self.prepare_retry_at = now + 3
                 return TrainingClick(screen.button, detail, hold_ms=100)
 
+        if self.phase == "next-stage" and screen.name == "battle":
+            self._move("battle", now)
+            self.skip_at = now
+            self.skip_attempts = 0
+            self.continue_screen = None
+
+        if self.phase == "defeat-home" and screen.name == "quest" and screen.button:
+            return self._click("open-menu", now, screen.button, "open Battle Simulate")
+
         if self.phase in ("battle", "next-stage") and screen.name in ("level-up", "victory") and screen.button:
             if self.continue_screen != screen.name:
                 self.continue_screen = screen.name

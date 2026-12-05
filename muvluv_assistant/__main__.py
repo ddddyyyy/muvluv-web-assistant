@@ -244,7 +244,8 @@ def run_maze(
             sleep(0.4)
         else:
             raise CanvasUnavailable(f"maze start timed out: {detail or 'waiting for the next supported screen'}")
-        run = MazeRun(rounds, finish_shop=selected.finish_shop, shop_profile=selected.shop_profile)
+        run = MazeRun(rounds, finish_shop=selected.finish_shop, shop_profile=selected.shop_profile,
+                      scenes=tuple(selected.scenes))
         run.floor = area
         if resume:
             run.phase = Kind.STEP

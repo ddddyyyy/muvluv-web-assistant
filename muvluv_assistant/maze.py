@@ -67,7 +67,7 @@ class Decision:
 class MazeRun:
     def __init__(
         self, rounds: int, round_timeout: float = 1800, finish_shop: bool = False,
-        shop_profile: ShopProfile | None = None,
+        shop_profile: ShopProfile | None = None, scenes: tuple[Scene, ...] = (),
     ):
         if rounds < 1:
             raise ValueError("rounds must be positive")
@@ -75,6 +75,7 @@ class MazeRun:
         self.round_timeout = round_timeout
         self.finish_shop = finish_shop
         self.shop_profile = shop_profile
+        self.scenes = {scene.name: scene for scene in scenes}
         self.shop: ShopSweep | None = None
         self.shop_wait = ""
         self.completed = 0
@@ -212,12 +213,34 @@ class MazeRun:
         self.shop_wait = action.name
         return Decision("wait", action.name)
 
+    def _reachable_after_pending(self, target: Scene) -> bool:
+        # Only within an active encounter. Round boundaries and shopping actions
+        # require their own confirmation and must never be skipped.
+        if self.phase is not Kind.STEP or self.pending is None:
+            return False
+        if target.kind not in (Kind.STEP, Kind.VICTORY, Kind.RESULTS, Kind.DEFEAT, Kind.SHOP):
+            return False
+        remaining = list(self.pending.following)
+        visited = {self.pending.name}
+        while remaining:
+            name = remaining.pop()
+            if name in visited:
+                continue
+            visited.add(name)
+            if name == target.name:
+                return True
+            intermediate = self.scenes.get(name)
+            if intermediate and intermediate.kind in (Kind.STEP, Kind.WAIT):
+                remaining.extend(intermediate.following)
+        return False
+
     def _transition(self, observation: Observation, stable: bool, now: float) -> Decision | None:
         pending = self.pending
         assert pending is not None and self.deadline is not None
         scene = observation.scene
         if scene and (
-            scene.name in pending.following or (scene.kind is Kind.DEFEAT and self.phase is Kind.STEP)
+            scene.name in pending.following or self._reachable_after_pending(scene)
+            or (scene.kind is Kind.DEFEAT and self.phase is Kind.STEP)
         ):
             if not stable:
                 # A resumed browser can deliver the expected frame after the old deadline.

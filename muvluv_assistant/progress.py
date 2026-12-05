@@ -87,7 +87,8 @@ class ProgressRun:
     def observe(self, screen: ProgressScreen, now: float) -> tuple[str, str]:
         if self.finished:
             return self.finished
-        stable = self.previous == screen
+        stable = (self.previous is not None and self.previous.name == screen.name
+                  and bool(self.previous.point) == bool(screen.point))
         self.previous = screen
         if stable and screen.name in {"story", "complete", "defeat"}:
             self.finished = ("done", screen.name)
@@ -112,7 +113,7 @@ class ProgressRun:
             "quest": {"quest", "prepare", "battle", "victory"},
             "prepare": {"prepare", "battle", "victory"},
             "battle": {"battle", "victory"},
-            "victory": {"quest", "prepare", "victory"},
+            "victory": {"quest", "prepare", "battle", "victory"},
         }
         if screen.name not in allowed[self.phase]:
             return "wait", ""
