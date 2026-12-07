@@ -61,6 +61,7 @@ click = "quest"
 [[screens]]
 name = "prepare"
 require = ["prepare", "launch"]
+exclude = ["assist_available"]
 click = "launch"
 
 [[screens]]
@@ -86,3 +87,60 @@ min_light = 145
 [[screens]]
 name = "story"
 require = ["story"]
+
+[templates.assist_available]
+file = "assist_available.png"
+region = [45, 462, 621, 162]
+threshold = 0.86
+min_light = 88
+
+[templates.assist_formation]
+file = "assist_formation.png"
+region = [100, 16, 70, 40]
+threshold = 0.89
+min_light = 135
+
+[templates.assist_empty]
+file = "assist_empty.png"
+region = [24, 459, 620, 164]
+threshold = 0.86
+min_light = 88
+
+[templates.assist_first]
+file = "assist_first.png"
+region = [681, 211, 70, 62]
+threshold = 0.8
+min_light = 110
+
+[templates.assist_decide]
+file = "assist_decide.png"
+region = [1119, 652, 89, 55]
+threshold = 0.88
+min_light = 110
+
+[templates.assist_team]
+file = "assist_team.png"
+region = [22, 333, 134, 44]
+threshold = 0.88
+min_light = 130
+
+[[screens]]
+name = "support_open"
+require = ["prepare", "launch", "assist_available"]
+click = "assist_available"
+
+[[screens]]
+name = "support_choose"
+require = ["assist_formation", "assist_decide", "assist_team", "assist_empty", "assist_first"]
+click = "assist_first"
+
+[[screens]]
+name = "support_wait"
+require = ["assist_formation", "assist_decide", "assist_team", "assist_empty"]
+exclude = ["assist_first"]
+
+[[screens]]
+name = "support_confirm"
+require = ["assist_formation", "assist_decide", "assist_team"]
+exclude = ["assist_empty"]
+click = "assist_decide"

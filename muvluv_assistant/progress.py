@@ -41,7 +41,10 @@ class ProgressVision:
                 self.templates[name] = replace(template, image=cv2.GaussianBlur(template.image, (0, 0), sigma))
         self.rules = config["screens"]
         for rule in self.rules:
-            if rule["name"] not in {"quest", "prepare", "battle", "victory", "story", "complete", "defeat"}:
+            if rule["name"] not in {
+                "quest", "prepare", "battle", "victory", "story", "complete", "defeat",
+                "support_open", "support_choose", "support_confirm", "support_wait",
+            }:
                 raise ValueError("unsupported progress screen")
             for key in (*rule["require"], *rule.get("exclude", [])):
                 if key not in self.templates:
@@ -97,7 +100,9 @@ class ProgressRun:
             return self.finished
         if now >= self.deadline:
             detail = f"waiting for {self.phase}, last screen {screen.name}"
-            if self.pending == screen.name and screen.name in {"quest", "prepare"}:
+            if self.pending in {"support_open", "support_choose", "support_confirm"}:
+                detail = "助战选择未完成，未点击出击"
+            elif self.pending == screen.name and screen.name in {"quest", "prepare"}:
                 name = "关卡开始" if screen.name == "quest" else "出战"
                 detail = f"{name}按钮点击后页面未切换，已尝试 {self.retries + 1} 次，停止等待"
             self.finished = ("stop", detail)
@@ -112,10 +117,13 @@ class ProgressRun:
             return "wait", ""
         self.notice_retries = 0
         allowed = {
-            "quest": {"quest", "prepare", "battle", "victory"},
+            "quest": {"quest", "prepare", "support_open", "battle", "victory"},
             "prepare": {"prepare", "battle", "victory"},
             "battle": {"battle", "victory"},
-            "victory": {"quest", "prepare", "battle", "victory"},
+            "victory": {"quest", "prepare", "support_open", "battle", "victory"},
+            "support_open": {"support_open", "support_choose", "support_wait"},
+            "support_choose": {"support_choose", "support_confirm", "support_wait"},
+            "support_confirm": {"support_confirm", "prepare"},
         }
         if screen.name not in allowed[self.phase]:
             return "wait", ""
@@ -124,7 +132,7 @@ class ProgressRun:
             self.pending = None
             self.deadline = now + 240
         if self.pending == screen.name:
-            if screen.name in {"quest", "prepare", "battle", "victory"} and screen.point is not None and now >= self.retry_at and self.retries < 2:
+            if screen.point is not None and now >= self.retry_at and self.retries < 2:
                 self.retries += 1
                 self.retry_at = now + 3
                 return "click", f"retry {screen.name}"
@@ -150,6 +158,10 @@ def run_progress(browser, vision: ProgressVision, failure_image: Path | None) ->
     frame = None
     last_screen = None
     descriptions = {
+        "support_open": "发现可用助战位置，准备打开编成",
+        "support_choose": "已识别第一位助战，准备选入",
+        "support_confirm": "确认助战已选入，准备保存编成",
+        "support_wait": "等待可识别的第一位助战",
         "unknown": "等待页面加载或识别当前画面",
         "quest": "已识别关卡开始按钮，准备进入战斗",
         "prepare": "已识别出战准备页面",

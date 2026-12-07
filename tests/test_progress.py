@@ -136,3 +136,55 @@ class ProgressTests(unittest.TestCase):
         # A stale entry frame cannot trigger another quest click after advancing.
         self.assertEqual(self.stable(run, "quest", 10)[0], "wait")
         self.assertEqual(self.stable(run, "battle", 12), ("click", "battle"))
+
+
+    def test_support_precedes_launch_and_resets_on_the_next_quest(self):
+        run = ProgressRun(0)
+        for base in (0, 30):
+            self.assertEqual(self.stable(run, "quest", base + 1), ("click", "quest"))
+            self.assertEqual(self.stable(run, "support_open", base + 4), ("click", "support_open"))
+            self.assertEqual(self.stable(run, "prepare", base + 5), ("wait", ""))
+            self.assertEqual(self.stable(run, "support_choose", base + 6), ("click", "support_choose"))
+            self.assertEqual(self.stable(run, "prepare", base + 7), ("wait", ""))
+            self.assertEqual(self.stable(run, "support_confirm", base + 8), ("click", "support_confirm"))
+            self.assertEqual(self.stable(run, "support_open", base + 9), ("wait", ""))
+            self.assertEqual(self.stable(run, "prepare", base + 10), ("click", "prepare"))
+            self.assertEqual(self.stable(run, "battle", base + 13), ("click", "battle"))
+            self.assertEqual(self.stable(run, "victory", base + 16), ("click", "victory"))
+        self.assertEqual(run.victories, 2)
+
+    def test_no_candidate_or_unowned_formation_does_not_confirm_or_launch(self):
+        run = ProgressRun(0)
+        self.assertEqual(self.stable(run, "support_confirm", 1), ("wait", ""))
+        self.assertEqual(self.stable(run, "support_open", 3), ("click", "support_open"))
+        self.assertEqual(self.stable(run, "support_wait", 5, None), ("wait", ""))
+        self.assertEqual(self.stable(run, "support_confirm", 7), ("wait", ""))
+        self.assertEqual(self.stable(run, "prepare", 9), ("wait", ""))
+        self.assertEqual(run.observe(ProgressScreen("support_wait"), run.deadline)[0], "stop")
+
+    def test_support_assets_gate_prepare_and_first_card_only(self):
+        vision = ProgressVision(DEFAULT_PROGRESS_TEMPLATES)
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        def paste(name, x, y, target=frame):
+            patch = vision.templates[name].image
+            h, w = patch.shape
+            target[y:y+h, x:x+w] = cv2.cvtColor(patch, cv2.COLOR_GRAY2BGR)
+
+        paste("prepare", 110, 20)
+        paste("launch", 1130, 660)
+        self.assertEqual(vision.observe(frame).name, "prepare")
+        paste("assist_available", 502, 488)
+        self.assertEqual(vision.observe(frame), ProgressScreen("support_open", (567, 498.5)))
+
+        formation = np.zeros_like(frame)
+        paste("assist_formation", 109, 22, formation)
+        paste("assist_decide", 1132, 666, formation)
+        self.assertEqual(vision.observe(formation).name, "unknown")  # still loading the team
+        paste("assist_team", 37, 344, formation)
+        self.assertEqual(vision.observe(formation).name, "support_confirm")
+        paste("assist_empty", 474, 487, formation)
+        paste("assist_first", 790, 219, formation)  # later card must not stand in for the first
+        self.assertEqual(vision.observe(formation), ProgressScreen("support_wait"))
+        paste("assist_first", 690, 219, formation)
+        self.assertEqual(vision.observe(formation), ProgressScreen("support_choose", (712, 242)))
