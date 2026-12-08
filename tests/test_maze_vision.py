@@ -6,7 +6,7 @@ import unittest
 import cv2
 import numpy as np
 
-from muvluv_assistant.maze import Kind, Scene
+from muvluv_assistant.maze import Kind, MazeRun, Scene
 from muvluv_assistant.vision import HEIGHT, WIDTH, Template, Vision
 
 
@@ -52,6 +52,50 @@ require = ["loss"]
         found = Vision.load(manifest).observe(self.frame)
         self.assertEqual(found.scene.floor, "01")
         self.assertEqual(found.point, (104, 36))
+
+    def test_legacy_battle_defeat_can_retry_without_counting_twice(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        (directory / "icon.png").write_bytes(cv2.imencode(".png", self.icon)[1].tobytes())
+        manifest = directory / "manifest.toml"
+        manifest.write_text("""
+[templates.defeat]
+file = "icon.png"
+region = [20, 20, 200, 50]
+[templates.other]
+file = "icon.png"
+region = [300, 20, 200, 50]
+[[scenes]]
+id = "ready"
+kind = "ready"
+require = ["other"]
+click = "other"
+next = ["battle-defeat"]
+[[scenes]]
+id = "win"
+kind = "victory"
+require = ["other"]
+[[scenes]]
+id = "stop"
+kind = "stop"
+require = ["other"]
+[[scenes]]
+id = "battle-defeat"
+kind = "defeat"
+require = ["defeat"]
+click = "defeat"
+next = ["win"]
+""", encoding="utf-8")
+        observation = Vision.load(manifest).observe(self.frame)
+        run = MazeRun(2)
+        run.phase = Kind.STEP
+        run.observe(observation, 0)
+        self.assertEqual(run.observe(observation, 1).action, "click")
+        self.assertEqual(run.observe(observation, 2).action, "wait")
+        for now in (4, 7, 10):
+            self.assertEqual(run.observe(observation, now).action, "click")
+        self.assertEqual(run.observe(observation, 13).action, "wait")
+        self.assertEqual((run.completed, run.defeats), (1, 1))
+        self.assertEqual(run.observe(observation, 41).action, "stop")
 
     def test_duplicate_buttons_are_rejected(self):
         self.frame[30:42, 150:178] = self.icon[:, :, None]

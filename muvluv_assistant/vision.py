@@ -139,15 +139,18 @@ class Vision:
             }))
         scenes = []
         for spec in data["scenes"]:
+            defeat_continue = spec["id"] == "battle-defeat" and spec["kind"] == "defeat"
+            retry = spec.get("retry", defeat_continue)
             scenes.append(Scene(
                 name=spec["id"], kind=Kind(spec["kind"]), require=tuple(spec["require"]),
                 click=spec.get("click"), following=tuple(spec.get("next", [])),
                 floor=spec.get("floor"), timeout=float(spec.get("timeout", 30)),
-                retry=spec.get("retry", False),
+                retry=retry,
                 click_offset=tuple(spec.get("click_offset", [0, 0])),
                 exclude=tuple(spec.get("exclude", [])),
-                max_retries=spec.get("max_retries"),
-                retry_delay=float(spec["retry_delay"]) if "retry_delay" in spec else None,
+                max_retries=spec.get("max_retries", 3 if defeat_continue and retry else None),
+                retry_delay=(float(spec["retry_delay"]) if "retry_delay" in spec
+                             else 2.5 if defeat_continue and retry else None),
             ))
         names = {scene.name for scene in scenes}
         if len(names) != len(scenes):
@@ -236,8 +239,8 @@ class Vision:
             raise ValueError(f"{scene.name}: shop scene needs an exit transition and no fixed click")
         if not math.isfinite(scene.timeout) or scene.timeout <= 0:
             raise ValueError(f"{scene.name}: timeout must be positive")
-        if type(scene.retry) is not bool or (scene.retry and scene.kind not in (Kind.ENTRY, Kind.STEP, Kind.RETURN)):
-            raise ValueError(f"{scene.name}: retry is only allowed on ordinary navigation")
+        if type(scene.retry) is not bool or (scene.retry and scene.kind not in (Kind.ENTRY, Kind.STEP, Kind.DEFEAT, Kind.RETURN)):
+            raise ValueError(f"{scene.name}: retry is only allowed on navigation and defeat continuation")
         if scene.max_retries is not None and (type(scene.max_retries) is not int or scene.max_retries < 0):
             raise ValueError(f"{scene.name}: max_retries must be a non-negative integer")
         if scene.retry_delay is not None and (not math.isfinite(scene.retry_delay) or scene.retry_delay <= 0):
