@@ -138,6 +138,15 @@ next = ["win"]
             self.assertEqual(run.observe(observation, now).action, "click")
         self.assertEqual(run.observe(observation, 13).action, "wait")
         self.assertEqual((run.completed, run.defeats), (0, 0))
+
+        # Safe continuation is identified by its action, not a hardcoded scene ID.
+        custom = manifest.read_text(encoding="utf-8").replace("event-result", "branch-outcome")
+        manifest.write_text(custom, encoding="utf-8")
+        custom_scene = Vision.load(manifest).observe(self.frame).scene
+        self.assertEqual(custom_scene.name, "branch-outcome")
+        self.assertTrue(custom_scene.retry)
+        manifest.write_text(custom + "\nretry = false\n", encoding="utf-8")
+        self.assertFalse(Vision.load(manifest).observe(self.frame).scene.retry)
         following = replace(observation.scene, name="win", following=("event-result",))
         from muvluv_assistant.maze import Observation
         run.observe(Observation(following, observation.point), 14)

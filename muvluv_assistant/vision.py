@@ -141,7 +141,7 @@ class Vision:
         for spec in data["scenes"]:
             continuation = (
                 (spec["id"] == "battle-defeat" and spec["kind"] == "defeat")
-                or (spec["id"] == "event-result" and spec["kind"] == "step" and spec.get("click") == "event_next")
+                or (spec["kind"] == "step" and spec.get("click") in ("event_next", "ordinary_next"))
             )
             retry = spec.get("retry", continuation)
             scenes.append(Scene(
@@ -249,6 +249,28 @@ class Vision:
         if scene.retry_delay is not None and (not math.isfinite(scene.retry_delay) or scene.retry_delay <= 0):
             raise ValueError(f"{scene.name}: retry_delay must be positive")
 
+    @staticmethod
+    def _event_panel(frame: np.ndarray) -> tuple[float, float] | None:
+        """Find the shared event title bar independently of its text and height.
+
+        Event text length moves this bar vertically. In particular, the escape
+        outcome lies below the old template's search area. Only the full-width
+        right-hand blue bar qualifies; route/shop headers and option outlines
+        are narrower or lack its filled interior. Callers also require a known
+        event option or continuation button before accepting this layout.
+        """
+        hsv = cv2.cvtColor(frame[30:460, 540:1275], cv2.COLOR_BGR2HSV)
+        mask = cv2.inRange(hsv, (85, 100, 100), (115, 255, 255))
+        _, _, components, _ = cv2.connectedComponentsWithStats(mask)
+        candidates = []
+        for x, y, width, height, area in components[1:]:
+            x, y = int(x) + 540, int(y) + 30
+            if (550 <= x <= 650 and 1240 <= x + width <= 1275
+                    and 600 <= width <= 710 and 30 <= height <= 75
+                    and area >= width * height * .65):
+                candidates.append((x + width / 2, y + height / 2))
+        return candidates[0] if len(candidates) == 1 else None
+
     def observe(self, frame: np.ndarray, floor: str | None = None) -> Observation:
         if frame.shape[:2] != (HEIGHT, WIDTH):
             raise ValueError("frame must be normalized to 1280x720")
@@ -256,6 +278,9 @@ class Vision:
             return Observation(Scene("common-notice", Kind.POPUP, ()), point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
+        if ("event_panel" in matches and matches["event_panel"] is None
+                and (matches.get("event_next") is not None or matches.get("event_option") is not None)):
+            matches["event_panel"] = self._event_panel(frame)
         if "ordinary_next_alternate" in matches and matches.get("ordinary_next") is None:
             matches["ordinary_next"] = matches["ordinary_next_alternate"]
         if "ore_zero_alternate" in matches and matches.get("ore_zero") is None:
