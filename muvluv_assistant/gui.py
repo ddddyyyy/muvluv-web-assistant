@@ -345,6 +345,15 @@ class OrderedOptions(QWidget):
         self.listbox.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.listbox.setMinimumHeight(235)
         self.listbox.setMaximumHeight(300)
+        if icon_group == "routes":
+            self.listbox.setIconSize(QSize(80, 48))
+        elif icon_group == "types":
+            self.listbox.setViewMode(QListView.ViewMode.IconMode)
+            self.listbox.setResizeMode(QListView.ResizeMode.Adjust)
+            self.listbox.setMovement(QListView.Movement.Static)
+            self.listbox.setIconSize(QSize(56, 56))
+            self.listbox.setGridSize(QSize(120, 104))
+            self.listbox.setSpacing(6)
         layout.addWidget(self.listbox, 1)
         actions = QVBoxLayout()
         actions.setSpacing(8)
@@ -367,10 +376,14 @@ class OrderedOptions(QWidget):
         self.listbox.clear()
         for value in order:
             item = QListWidgetItem(LABELS[value], self.listbox)
-            path = str(self.icon_dir / f"{value}.svg")
+            asset = self.icon_dir / f"{value}.png"
+            if not asset.is_file():
+                asset = self.icon_dir / f"{value}.svg"
+            path = str(asset)
             icon = QIcon(path)
             icon.addFile(path, mode=QIcon.Mode.Selected)
             item.setIcon(icon)
+            item.setToolTip(LABELS[value])
             item.setData(Qt.ItemDataRole.UserRole, value)
             item.setSelected(value in state.get("selected", []))
         self.update_ranks()
@@ -725,7 +738,7 @@ class AssistantApp(QMainWindow):
         route_layout = column(route, 20)
         tabs.addTab(route, "路线优先级")
         route_layout.addWidget(label("从上到下依次优先。选中类型后点上移或下移，排序保存到当前方案。", "muted"))
-        self.orders["route_priority"] = OrderedOptions(DEFAULT_ROUTE_PRIORITY, (), order_only=True)
+        self.orders["route_priority"] = OrderedOptions(DEFAULT_ROUTE_PRIORITY, (), icon_group="routes", order_only=True)
         route_layout.addWidget(self.orders["route_priority"])
         shop = QWidget()
         advanced = column(shop, 20)
@@ -757,7 +770,7 @@ class AssistantApp(QMainWindow):
             layout = column(page, 20)
             reports.addTab(page, title)
             layout.addWidget(label("选择优先页签并调整顺序，未选页签随后按原顺序处理。", "muted"))
-            picker = OrderedOptions(SHOP_TYPES, SHOP_TYPES)
+            picker = OrderedOptions(SHOP_TYPES, SHOP_TYPES, icon_group="types")
             self.orders[f"{category}_priority"] = picker
             layout.addWidget(picker)
         options = QWidget()

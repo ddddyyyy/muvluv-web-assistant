@@ -212,6 +212,19 @@ class GuiTests(unittest.TestCase):
         start = args.index("--route-priority") + 1
         self.assertEqual(args[start:start + 4], order)
 
+    def test_maze_priority_icons_survive_restore(self):
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QIcon
+        for key in ("route_priority", "equipment_priority", "artifact_priority"):
+            picker = self.app.orders[key]
+            state = picker.snapshot()
+            picker.restore(state)
+            self.assertEqual(picker.snapshot(), state)
+            for index in range(picker.listbox.count()):
+                for mode in (QIcon.Mode.Normal, QIcon.Mode.Selected):
+                    with self.subTest(key=key, index=index, mode=mode):
+                        self.assertFalse(picker.listbox.item(index).icon().pixmap(QSize(64, 48), mode).isNull())
+
     def test_configuration_roundtrip_and_training_order(self):
         picker = self.app.orders["training"]
         picker.restore({"order": ["smart", "all", "cute"], "selected": ["smart", "cute"]})
