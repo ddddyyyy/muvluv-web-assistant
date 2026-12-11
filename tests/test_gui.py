@@ -178,10 +178,33 @@ class GuiTests(unittest.TestCase):
             self.app.show_page("迷宫周回")
             self.app.show_page("通用推图")
             toggle.click()
-            self.application.processEvents()
+            # Let queued width-dependent list measurements and page layouts settle.
+            for _ in range(10):
+                self.application.processEvents()
             self.assertEqual(help_text.width(), page.layout().contentsRect().width())
             self.assertGreaterEqual(help_text.height(), help_text.heightForWidth(help_text.width()))
             self.assertEqual(self.app.scroll.horizontalScrollBar().maximum(), 0)
+
+    def test_maze_scroll_tracks_current_tab_after_resize(self):
+        from PySide6.QtWidgets import QTabWidget
+        self.app.show_page("迷宫周回")
+        tabs, reports = self.app.pages["迷宫周回"].findChildren(QTabWidget)
+        tabs.setCurrentIndex(1)
+        for width, height, report in ((1084, 1000, 3), (700, 760, 0), (1084, 1000, 2), (1084, 1000, 3)):
+            self.app.resize(width, height)
+            reports.setCurrentIndex(report)
+            for _ in range(15):
+                self.application.processEvents()
+            self.assertEqual(self.app.scroll.horizontalScrollBar().maximum(), 0)
+            key = ("daily_ii", "daily_i", "equipment_priority", "artifact_priority")[report]
+            listing = self.app.orders[key].listbox
+            self.assertEqual(listing.verticalScrollBar().maximum(), 0)
+            self.assertLessEqual(listing.visualItemRect(listing.item(listing.count() - 1)).bottom(),
+                                 listing.viewport().height())
+            if width == 1084:
+                self.assertEqual(self.app.scroll.verticalScrollBar().maximum(), 0)
+            else:
+                self.assertGreater(self.app.scroll.verticalScrollBar().maximum(), 0)
 
     def test_shop_type_priorities_persist_and_generate_independent_arguments(self):
         self.app.orders["equipment_priority"].restore({
@@ -359,7 +382,7 @@ class GuiTests(unittest.TestCase):
                 for index in range(picker.listbox.count()):
                     item = picker.listbox.item(index)
                     value = item.data(gui.Qt.ItemDataRole.UserRole)
-                    prefix = f"✓ {selected.index(value) + 1}  " if value in selected else ""
+                    prefix = f"{selected.index(value) + 1} · " if value in selected else ""
                     self.assertEqual(item.text(), prefix + gui.LABELS[value])
                     self.assertFalse(item.icon().pixmap(40, 40).isNull())
                 task = "training" if key == "training" else "maze"

@@ -20,12 +20,13 @@ from .routes import DEFAULT_ROUTE_PRIORITY
 from .workspace_art import SceneArt, SceneHeader
 
 from PySide6.QtCore import Qt, QEvent, QTimer, QRect, Signal, QSize
-from PySide6.QtGui import QPixmap, QPainter, QPen, QIcon
+from PySide6.QtGui import QPixmap, QPainter, QPen, QIcon, QColor, QBrush, QPalette
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QLineEdit,
     QComboBox, QVBoxLayout, QHBoxLayout, QGridLayout, QScrollArea,
     QListWidget, QListWidgetItem, QListView, QAbstractItemView, QPlainTextEdit, QFileDialog, QSizePolicy,
     QMessageBox, QInputDialog, QTabWidget, QTabBar, QDialog, QToolButton,
+    QStyledItemDelegate, QStyleOptionViewItem, QStyleOptionTabWidgetFrame, QStyle,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -286,7 +287,7 @@ def label(text, name=""):
     widget.setContentsMargins(0, 2, 0, 2)
     policy = widget.sizePolicy()
     policy.setHorizontalPolicy(QSizePolicy.Policy.Expanding if name == "muted" else QSizePolicy.Policy.Preferred)
-    policy.setVerticalPolicy(QSizePolicy.Policy.Minimum)
+    policy.setVerticalPolicy(QSizePolicy.Policy.Preferred)
     widget.setSizePolicy(policy)
     return widget
 
@@ -331,6 +332,109 @@ class AreaChoice(QComboBox):
         super().showPopup()
 
 
+class ContentTabs(QTabWidget):
+    """Let inactive pages keep their content without reserving its height."""
+
+    def __init__(self):
+        super().__init__()
+        self.currentChanged.connect(lambda _: self.updateGeometry())
+
+    def _page_size(self, minimum):
+        page = self.currentWidget()
+        if page is None:
+            return super().minimumSizeHint() if minimum else super().sizeHint()
+        size = page.minimumSizeHint() if minimum else page.sizeHint()
+        size = size.expandedTo(page.minimumSize())
+        bar = self.tabBar().minimumSizeHint() if minimum else self.tabBar().sizeHint()
+        size = QSize(max(size.width(), bar.width()), size.height() + bar.height())
+        option = QStyleOptionTabWidgetFrame()
+        self.initStyleOption(option)
+        return self.style().sizeFromContents(QStyle.ContentsType.CT_TabWidget, option, size, self)
+
+    def sizeHint(self):
+        return self._page_size(False)
+
+    def minimumSizeHint(self):
+        return self._page_size(True)
+
+    def hasHeightForWidth(self):
+        page = self.currentWidget()
+        return bool(page and page.hasHeightForWidth())
+
+    def heightForWidth(self, width):
+        page = self.currentWidget()
+        if page is None:
+            return -1
+        option = QStyleOptionTabWidgetFrame()
+        self.initStyleOption(option)
+        chrome = self.style().sizeFromContents(QStyle.ContentsType.CT_TabWidget, option,
+                                               QSize(0, self.tabBar().sizeHint().height()), self)
+        height = page.heightForWidth(max(0, width - chrome.width())) if page.hasHeightForWidth() else -1
+        if height < 0:
+            height = page.sizeHint().height()
+        return max(height, page.minimumSizeHint().height()) + chrome.height()
+
+
+class PriorityDelegate(QStyledItemDelegate):
+    def paint(self, painter, option, index):
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        focused = bool(option.state & QStyle.StateFlag.State_HasFocus)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = option.rect.adjusted(3, 3, -3, -3)
+        painter.setBrush(QColor("#eaf5ff" if selected else "#f7fbff" if hovered else "#ffffff"))
+        painter.setPen(QPen(QColor("#2276b5" if focused else "#42a9e8" if selected else "#c8ddef"),
+                            2 if focused else 1.5 if selected else 1))
+        painter.drawRoundedRect(rect, 9, 9)
+        painter.restore()
+        content = QStyleOptionViewItem(option)
+        content.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus |
+                           QStyle.StateFlag.State_MouseOver)
+        content.backgroundBrush = QBrush(Qt.BrushStyle.NoBrush)
+        content.palette.setColor(QPalette.ColorRole.Text, QColor("#12639b" if selected else "#45576d"))
+        super().paint(painter, content, index)
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        size.setHeight(max(size.height(), option.decorationSize.height() + 18, 56))
+        return size
+
+
+class PriorityList(QListWidget):
+    """Expand the short option list so only the page needs to scroll."""
+
+    def __init__(self):
+        super().__init__()
+        self.fit_timer = QTimer(self)
+        self.fit_timer.setSingleShot(True)
+        self.fit_timer.timeout.connect(self.fit_height)
+        self.model().rowsInserted.connect(lambda *_: self.fit_timer.start(0))
+        self.model().rowsRemoved.connect(lambda *_: self.fit_timer.start(0))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit_timer.start(0)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.fit_timer.start(0)
+
+    def fit_height(self):
+        if not self.isVisible():
+            return
+        self.doItemsLayout()
+        rects = [self.visualItemRect(self.item(i)) for i in range(self.count())]
+        height = max((rect.bottom() + 1 for rect in rects), default=0)
+        if self.viewMode() == QListView.ViewMode.IconMode:
+            height = max(height, max((rect.top() + self.gridSize().height()
+                                     for rect in rects), default=0))
+        height += self.frameWidth() * 2 + self.spacing() + 4
+        if self.minimumHeight() != height or self.maximumHeight() != height:
+            self.setFixedHeight(height)
+            self.updateGeometry()
+
+
 class OrderedOptions(QWidget):
     def __init__(self, values, selected, icon_group="badges", *, order_only=False):
         super().__init__()
@@ -340,11 +444,13 @@ class OrderedOptions(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
-        self.listbox = QListWidget()
+        self.listbox = PriorityList()
+        self.listbox.setItemDelegate(PriorityDelegate(self.listbox))
+        self.listbox.setMouseTracking(True)
+        self.listbox.setStyleSheet("QListWidget { border: 0; background: transparent; }"
+                                   "QListWidget::item { padding: 5px 10px; border: 0; background: transparent; }")
         self.listbox.setIconSize(QSize(40, 40))
         self.listbox.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.listbox.setMinimumHeight(235)
-        self.listbox.setMaximumHeight(300)
         if icon_group == "routes":
             self.listbox.setIconSize(QSize(80, 48))
         elif icon_group == "types":
@@ -354,9 +460,10 @@ class OrderedOptions(QWidget):
             self.listbox.setIconSize(QSize(120, 40))
             self.listbox.setGridSize(QSize(140, 94))
             self.listbox.setSpacing(6)
-        layout.addWidget(self.listbox, 1)
+        layout.addWidget(self.listbox, 1, Qt.AlignmentFlag.AlignTop)
         actions = QVBoxLayout()
         actions.setSpacing(8)
+        actions.setAlignment(Qt.AlignmentFlag.AlignTop)
         actions.addWidget(button("上移", lambda: self.move(-1)))
         actions.addWidget(button("下移", lambda: self.move(1)))
         if not order_only:
@@ -397,7 +504,7 @@ class OrderedOptions(QWidget):
                 name = f"{index + 1}  {name}"
             elif item.isSelected():
                 rank += 1
-                name = f"✓ {rank}  {name}"
+                name = f"{rank} · {name}"
             item.setText(name)
 
     def move(self, direction):
@@ -732,7 +839,7 @@ class AssistantApp(QMainWindow):
         self.resume_maze_button = button("继续迷宫探索", self.resume_maze)
         maze.addWidget(self.resume_maze_button)
         maze.addWidget(label("先在助手浏览器打开进行中的迷宫，再点击继续。当前这一轮计入周回次数。", "muted"))
-        tabs = QTabWidget()
+        tabs = ContentTabs()
         maze.addWidget(tabs)
         route = QWidget()
         route_layout = column(route, 20)
@@ -744,7 +851,7 @@ class AssistantApp(QMainWindow):
         advanced = column(shop, 20)
         tabs.addTab(shop, "结算采购")
         advanced.addWidget(label("报告 II 先采购，再采购报告 I。按优先级购买到不可用后检查下一类。", "muted"))
-        reports = QTabWidget()
+        reports = ContentTabs()
         advanced.addWidget(reports)
         for report in ("ii", "i"):
             report_page = QWidget()
@@ -757,8 +864,6 @@ class AssistantApp(QMainWindow):
             picker.listbox.setMovement(QListView.Movement.Static)
             picker.listbox.setGridSize(QSize(140, 112))
             picker.listbox.setSpacing(6)
-            picker.listbox.setMinimumHeight(240)
-            picker.listbox.setMaximumHeight(340)
             self.orders[f"daily_{report}"] = picker
             feedback = label("", "muted")
             self.purchase_feedback[report] = feedback
@@ -794,7 +899,7 @@ class AssistantApp(QMainWindow):
         options.addWidget(self.field("progress_templates", "模板清单（空为内置模板）", browse="file"))
 
     def build_diagnostics(self):
-        tabs = QTabWidget()
+        tabs = ContentTabs()
         self.page_layouts["诊断工具"].addWidget(tabs)
         for title in ("画布截图", "裁剪模板", "识别检查"):
             page = QWidget()
