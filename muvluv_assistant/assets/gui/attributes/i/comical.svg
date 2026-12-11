@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<g stroke="#233447" stroke-width="2" stroke-linejoin="round">
-  <path fill="#eff5f9" d="M9 10h36v46H12q-4 0-4-4V13z"/>
-  <path fill="#f2d66b" d="M9 7h36v43H13q-3 0-5 2V10z"/>
-  <path fill="#85621a" d="M9 7h6v43l-7 2V10z"/>
-</g>
-<g transform="translate(16 15) scale(.56)" fill="#85621a"><path fill-rule="evenodd" d="M24 2 29 16 44 12 35 24 46 34 30 33 24 46 18 33 2 34 13 24 4 12 19 16z"/></g>
-<path d="M14 54h28" stroke="#8d9aaa" stroke-width="1.5"/>
-</svg>

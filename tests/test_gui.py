@@ -215,7 +215,7 @@ class GuiTests(unittest.TestCase):
     def test_maze_priority_icons_survive_restore(self):
         from PySide6.QtCore import QSize
         from PySide6.QtGui import QIcon
-        for key in ("route_priority", "equipment_priority", "artifact_priority"):
+        for key in ("route_priority", "equipment_priority", "artifact_priority", "daily_i", "daily_ii"):
             picker = self.app.orders[key]
             state = picker.snapshot()
             picker.restore(state)
