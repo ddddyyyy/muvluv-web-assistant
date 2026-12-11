@@ -97,6 +97,53 @@ next = ["win"]
         self.assertEqual((run.completed, run.defeats), (1, 1))
         self.assertEqual(run.observe(observation, 41).action, "stop")
 
+    def test_legacy_event_result_retries_and_confirms_following_page(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        (directory / "icon.png").write_bytes(cv2.imencode(".png", self.icon)[1].tobytes())
+        manifest = directory / "manifest.toml"
+        manifest.write_text("""
+[templates.event_next]
+file = "icon.png"
+region = [20, 20, 200, 50]
+[templates.other]
+file = "icon.png"
+region = [300, 20, 200, 50]
+[[scenes]]
+id = "ready"
+kind = "ready"
+require = ["other"]
+click = "other"
+next = ["event-result"]
+[[scenes]]
+id = "win"
+kind = "victory"
+require = ["other"]
+[[scenes]]
+id = "stop"
+kind = "stop"
+require = ["other"]
+[[scenes]]
+id = "event-result"
+kind = "step"
+require = ["event_next"]
+click = "event_next"
+next = ["win"]
+""", encoding="utf-8")
+        observation = Vision.load(manifest).observe(self.frame)
+        run = MazeRun(99)
+        run.phase = Kind.STEP
+        run.observe(observation, 0)
+        self.assertEqual(run.observe(observation, 1).action, "click")
+        for now in (4, 7, 10):
+            self.assertEqual(run.observe(observation, now).action, "click")
+        self.assertEqual(run.observe(observation, 13).action, "wait")
+        self.assertEqual((run.completed, run.defeats), (0, 0))
+        following = replace(observation.scene, name="win", following=("event-result",))
+        from muvluv_assistant.maze import Observation
+        run.observe(Observation(following, observation.point), 14)
+        self.assertEqual(run.observe(Observation(following, observation.point), 15).detail, "win")
+        self.assertEqual((run.completed, run.defeats), (0, 0))
+
     def test_duplicate_buttons_are_rejected(self):
         self.frame[30:42, 150:178] = self.icon[:, :, None]
         self.assertIsNone(self.template.match(cv2.cvtColor(self.frame, cv2.COLOR_BGR2GRAY)))

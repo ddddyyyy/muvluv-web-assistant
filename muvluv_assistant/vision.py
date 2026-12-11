@@ -139,8 +139,11 @@ class Vision:
             }))
         scenes = []
         for spec in data["scenes"]:
-            defeat_continue = spec["id"] == "battle-defeat" and spec["kind"] == "defeat"
-            retry = spec.get("retry", defeat_continue)
+            continuation = (
+                (spec["id"] == "battle-defeat" and spec["kind"] == "defeat")
+                or (spec["id"] == "event-result" and spec["kind"] == "step" and spec.get("click") == "event_next")
+            )
+            retry = spec.get("retry", continuation)
             scenes.append(Scene(
                 name=spec["id"], kind=Kind(spec["kind"]), require=tuple(spec["require"]),
                 click=spec.get("click"), following=tuple(spec.get("next", [])),
@@ -148,9 +151,9 @@ class Vision:
                 retry=retry,
                 click_offset=tuple(spec.get("click_offset", [0, 0])),
                 exclude=tuple(spec.get("exclude", [])),
-                max_retries=spec.get("max_retries", 3 if defeat_continue and retry else None),
+                max_retries=spec.get("max_retries", 3 if continuation and retry else None),
                 retry_delay=(float(spec["retry_delay"]) if "retry_delay" in spec
-                             else 2.5 if defeat_continue and retry else None),
+                             else 2.5 if continuation and retry else None),
             ))
         names = {scene.name for scene in scenes}
         if len(names) != len(scenes):
