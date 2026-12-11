@@ -184,6 +184,8 @@ def inspect_browser(arguments, emit):
     from playwright.sync_api import sync_playwright
     from .browser import connect_assistant_browser
     from .__main__ import _matches_game_url
+    from .editions import game_url
+    selected_url = game_url(arguments[1] if len(arguments) > 1 else "fanza")
     from .browser import find_ready_game
 
     with sync_playwright() as playwright:
@@ -194,8 +196,8 @@ def inspect_browser(arguments, emit):
         try:
             deadline = monotonic() + 2
             while True:
-                pages = [page for ctx in browser.contexts for page in ctx.pages if _matches_game_url(page.url)]
-                game = find_ready_game(pages)
+                pages = [page for ctx in browser.contexts for page in ctx.pages if _matches_game_url(page.url, selected_url)]
+                game = find_ready_game(pages, game_url=selected_url)
                 if game is not None or not pages or monotonic() >= deadline:
                     break
                 # CDP iframe attachment events arrive after connect_over_cdp
@@ -214,6 +216,8 @@ def monitor_browser(arguments, emit, check_cancel, interval=3, refresh=None):
     from playwright.sync_api import sync_playwright, Error
     from .browser import connect_assistant_browser, find_ready_game, CanvasUnavailable
     from .__main__ import _matches_game_url
+    from .editions import game_url
+    selected_url = game_url(arguments[1] if len(arguments) > 1 else "fanza")
 
     with sync_playwright() as playwright:
         browser = connect_assistant_browser(playwright.chromium, Path(arguments[0]))
@@ -230,9 +234,9 @@ def monitor_browser(arguments, emit, check_cancel, interval=3, refresh=None):
                 except Error:
                     return 1
                 pages = [page for context in browser.contexts for page in context.pages
-                         if _matches_game_url(page.url)]
+                         if _matches_game_url(page.url, selected_url)]
                 try:
-                    ready = find_ready_game(pages) is not None
+                    ready = find_ready_game(pages, game_url=selected_url) is not None
                 except (CanvasUnavailable, Error):
                     ready = False
                 emit("browser_status", ready=ready)

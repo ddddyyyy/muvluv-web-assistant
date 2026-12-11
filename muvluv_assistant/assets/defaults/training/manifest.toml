@@ -1,0 +1,161 @@
+[templates.title]
+file = "title.png"
+region = [102, 15, 206, 41]
+threshold = 0.82
+min_light = 161
+
+[templates.rank]
+file = "rank.png"
+region = [1109, 97, 157, 43]
+threshold = 0.82
+min_light = 165
+
+[templates.card_all]
+file = "card_all.png"
+region = [1195, 218, 52, 68]
+threshold = 0.76
+min_light = 0
+
+[templates.card_aggressive]
+file = "card_aggressive.png"
+region = [579, 390, 52, 68]
+threshold = 0.76
+min_light = 0
+
+[templates.card_smart]
+file = "card_smart.png"
+region = [1197, 390, 52, 68]
+threshold = 0.76
+min_light = 0
+
+[templates.card_shy]
+file = "card_shy.png"
+region = [579, 517, 52, 68]
+threshold = 0.76
+min_light = 0
+
+[templates.card_cute]
+file = "card_cute.png"
+region = [1197, 517, 52, 68]
+threshold = 0.76
+min_light = 0
+
+[templates.now]
+file = "now.png"
+region = [108, 171, 112, 60]
+threshold = 0.82
+min_light = 51
+
+[templates.stage_prepare]
+file = "stage_prepare.png"
+region = [1097, 657, 127, 40]
+threshold = 0.76
+min_light = 0
+
+[templates.back]
+file = "back.png"
+region = [26, 8, 55, 54]
+threshold = 0.82
+min_light = 140
+
+[templates.prepare]
+file = "prepare.png"
+region = [100, 15, 164, 41]
+threshold = 0.82
+min_light = 165
+
+[templates.launch]
+file = "launch.png"
+region = [1127, 656, 72, 45]
+threshold = 0.78
+min_light = 0
+
+[templates.turn]
+file = "turn.png"
+region = [862, 4, 99, 38]
+threshold = 0.76
+min_light = 0
+
+[templates.pause]
+file = "pause.png"
+region = [1078, 41, 47, 49]
+threshold = 0.76
+min_light = 60
+
+[templates.skip]
+file = "skip.png"
+region = [1162, 48, 81, 39]
+threshold = 0.8
+min_light = 126
+
+[templates.victory]
+file = "victory.png"
+region = [314, 8, 723, 137]
+threshold = 0.82
+min_light = 125
+
+[templates.next]
+file = "next.png"
+region = [1115, 646, 83, 48]
+threshold = 0.82
+min_light = 130
+
+[templates.defeat]
+file = "defeat.png"
+region = [147, 11, 953, 138]
+threshold = 0.82
+min_light = 90
+
+[templates.defeat_home]
+file = "defeat_home.png"
+region = [36, 645, 119, 49]
+threshold = 0.82
+min_light = 155
+
+[templates.home]
+file = "home.png"
+region = [115, 7, 86, 43]
+threshold = 0.82
+min_light = 146
+
+[templates.home_quest]
+file = "home_quest.png"
+region = [718, 674, 110, 38]
+threshold = 0.82
+min_light = 100
+
+[templates.quest]
+file = "quest.png"
+region = [102, 14, 114, 43]
+threshold = 0.82
+min_light = 160
+
+[templates.simulation_tile]
+file = "simulation_tile.png"
+region = [758, 413, 155, 70]
+threshold = 0.82
+min_light = 58
+
+[templates.simulation_prepare]
+file = "simulation_prepare.png"
+region = [751, 141, 340, 43]
+threshold = 0.80
+min_light = 74
+
+[templates.level_up]
+file = "level_up.png"
+region = [445, 124, 390, 78]
+threshold = 0.85
+min_light = 90
+
+[templates.mining_rank]
+file = "mining_rank.png"
+region = [590, 193, 102, 56]
+threshold = 0.85
+min_light = 64
+
+[templates.quota_zero]
+file = "quota_zero.png"
+region = [1090, 615, 141, 49]
+threshold = 0.88
+min_light = 145

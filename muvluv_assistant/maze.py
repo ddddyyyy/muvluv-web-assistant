@@ -15,7 +15,10 @@ def maze_manifests(explicit: Path | None, directory: Path = MAZE_TEMPLATES) -> l
     if explicit is not None:
         return [explicit]
     default = directory / "manifest.toml"
-    return [default] if default.is_file() else sorted(directory.glob("area-*.toml"))
+    manifests = [default] if default.is_file() else sorted(directory.glob("area-*.toml"))
+    if not manifests and directory == MAZE_TEMPLATES:
+        manifests = [Path(__file__).with_name("assets") / "defaults/maze/manifest.toml"]
+    return manifests
 
 
 class Kind(Enum):

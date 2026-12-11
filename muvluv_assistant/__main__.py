@@ -1,6 +1,8 @@
 """Command-line capture, template verification and game runs."""
 
 from .runtime_log import log as print
+from .editions import GAME_URLS, game_url
+from . import __version__
 
 import argparse
 from copy import deepcopy
@@ -37,6 +39,7 @@ def positive_int(value: str) -> int:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="MuvLuv web assistant")
+    parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     browser = commands.add_parser("browser", help="open the game for manual play and later task takeover")
     capture = commands.add_parser("capture", help="collect game frames without clicking")
@@ -65,6 +68,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     for command in (browser, capture, maze, training, progress):
         command.add_argument("--profile", type=Path, default=DEFAULT_PROFILE, help="assistant-only browser data directory")
         command.add_argument("--browser", choices=("chrome", "chromium"), default="chrome")
+        command.add_argument("--game-version", choices=GAME_URLS, default="fanza")
     crop = commands.add_parser("crop", help="extract a template from a normalized frame")
     crop.add_argument("source", type=Path)
     crop.add_argument("output", type=Path)
@@ -92,13 +96,13 @@ def write_png(path: Path, image: np.ndarray) -> None:
         file.write(data.tobytes())
 
 
-def capture_frames(context: BrowserContext, out: Path) -> None:
+def capture_frames(context: BrowserContext, out: Path, game_url: str = GAME_URL) -> None:
     print("In the assistant browser, log in and open the game. Press Enter to capture, or type q to close.")
     while input("capture> ").strip().lower() != "q":
         if not context.pages:
             raise CanvasUnavailable("the assistant browser was closed")
         try:
-            frame = _wait_for_open_game(context, timeout=5).capture()
+            frame = _wait_for_open_game(context, timeout=5, game_url=game_url).capture()
         except (CanvasUnavailable, Error) as exc:
             print(f"Capture unavailable: {exc}", file=sys.stderr)
             continue
@@ -354,22 +358,22 @@ def _matches_game_url(page_url: str, game_url: str = GAME_URL) -> bool:
     )
 
 
-def _find_or_open_game_page(pages, new_page):
-    page = next((tab for tab in pages if _matches_game_url(tab.url)), None)
+def _find_or_open_game_page(pages, new_page, game_url=GAME_URL):
+    page = next((tab for tab in pages if _matches_game_url(tab.url, game_url)), None)
     if page is None:
         page = pages[0] if pages and pages[0].url == "about:blank" else new_page()
-        page.goto(GAME_URL, wait_until="domcontentloaded")
+        page.goto(game_url, wait_until="domcontentloaded")
     return page
 
 
-def _wait_for_open_game(context: BrowserContext, *, timeout: float = 45) -> GameBrowser:
+def _wait_for_open_game(context: BrowserContext, *, timeout: float = 45, game_url: str = GAME_URL) -> GameBrowser:
     deadline = monotonic() + timeout
     while True:
         open_pages = context.pages
         if not open_pages:
             raise CanvasUnavailable("the assistant browser was closed")
-        game_pages = [page for page in open_pages if _matches_game_url(page.url)]
-        if game := find_ready_game(game_pages):
+        game_pages = [page for page in open_pages if _matches_game_url(page.url, game_url)]
+        if game := find_ready_game(game_pages, game_url=game_url):
             return game
         if monotonic() >= deadline:
             raise CanvasNotReady("the game canvas is still loading or the game page is not open")
@@ -391,13 +395,14 @@ def open_browser(
         open_assistant_browser(playwright.chromium, args.profile, args.browser) as context,
         task_diagnostics(context, args) as diagnostics,
     ):
-        _find_or_open_game_page(context.pages, context.new_page)
+        selected_url = game_url(args.game_version)
+        _find_or_open_game_page(context.pages, context.new_page, selected_url)
         if args.command == "browser":
             print("Game window ready. The browser remains open after this command exits.")
             print("Run maze, training or capture using the same --profile to take over this window.")
             return 0
         if args.command == "capture":
-            capture_frames(context, args.out)
+            capture_frames(context, args.out, selected_url)
             return 0
         if args.command == "maze" and (args.resume or not args.auto_enter):
             screen = "the active maze run" if args.resume else "the maze entrance or preparation screen"
@@ -406,10 +411,10 @@ def open_browser(
             )
             if answer.strip().lower() == "q":
                 return 0
-            game = _wait_for_open_game(context)
+            game = _wait_for_open_game(context, game_url=selected_url)
         else:
             try:
-                game = _wait_for_open_game(context)
+                game = _wait_for_open_game(context, game_url=selected_url)
             except CanvasNotReady as exc:
                 print(exc, file=sys.stderr)
                 answer = input(
@@ -417,7 +422,7 @@ def open_browser(
                 )
                 if answer.strip().lower() == "q":
                     return 0
-                game = _wait_for_open_game(context)
+                game = _wait_for_open_game(context, game_url=selected_url)
         if diagnostics is not None:
             diagnostics.bind(game)
         if args.command == "progress":

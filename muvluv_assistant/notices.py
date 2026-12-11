@@ -11,6 +11,8 @@ class NoticeVision:
         self.templates = {}
         for name in ("confirmation", "achievement", "close", "level_up", "rank_label", "sale_heading", "sale_close"):
             path = directory / f"{name}.png"
+            if directory == Path(".local/common-popups") and not path.is_file():
+                path = Path(__file__).with_name("assets") / "defaults/notices" / f"{name}.png"
             if path.is_file():
                 image = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
                 if image is None or image.std() < 1:

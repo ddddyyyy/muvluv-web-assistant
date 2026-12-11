@@ -142,7 +142,7 @@ class GuiTests(unittest.TestCase):
         self.app.set_field("rounds", "3")
         self.app.host_ready = True
         self.app.host_profile = (
-            str(Path(self.app.get("profile")).resolve()), self.app.get("browser"),
+            str(Path(self.app.get("profile")).resolve()), self.app.get("browser"), self.app.get("game_version"),
         )
         with patch.object(self.app, "start_worker") as launch:
             self.app.resume_maze_button.click()
@@ -205,6 +205,24 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(self.app.scroll.verticalScrollBar().maximum(), 0)
             else:
                 self.assertGreater(self.app.scroll.verticalScrollBar().maximum(), 0)
+
+    def test_game_version_is_global_and_invalidates_browser_readiness(self):
+        self.app.host_ready = True
+        self.app.set_field("game_version", "普通版（全年龄）")
+        self.assertFalse(self.app.host_ready)
+        self.assertNotIn("game_version", self.app.scheme_snapshot()["fields"])
+        for task in ("maze", "training", "progress", "capture"):
+            if task == "capture":
+                self.app.set_field("capture_out", "artifacts")
+            args = self.app.command(task)
+            self.assertEqual(args[args.index("--game-version") + 1], "general")
+        self.assertTrue(self.app.save())
+        self.app.set_field("game_version", "FANZA（R18）")
+        self.app.load()
+        self.assertEqual(self.app.get("game_version"), "普通版（全年龄）")
+        self.app.set_field("game_version", "FANZA（R18）")
+        args = self.app.command("maze")
+        self.assertEqual(args[args.index("--game-version") + 1], "fanza")
 
     def test_shop_type_priorities_persist_and_generate_independent_arguments(self):
         self.app.orders["equipment_priority"].restore({
@@ -570,7 +588,7 @@ class GuiTests(unittest.TestCase):
         worker = SimpleNamespace(role="monitor")
         active = SimpleNamespace(role="task")
         self.app.monitor = worker
-        self.app.monitor_profile = str(Path(self.app.get("profile")).resolve()), self.app.get("browser")
+        self.app.monitor_profile = str(Path(self.app.get("profile")).resolve()), self.app.get("browser"), self.app.get("game_version")
         self.app.task = active
         before = self.app.log.toPlainText()
         self.app.queue.put((worker, {"type": "log", "text": "background check"}))
@@ -588,7 +606,7 @@ class GuiTests(unittest.TestCase):
         from types import SimpleNamespace
         worker = SimpleNamespace(role="monitor", send=Mock())
         self.app.monitor = worker
-        self.app.monitor_profile = str(Path(self.app.get("profile")).resolve()), self.app.get("browser")
+        self.app.monitor_profile = str(Path(self.app.get("profile")).resolve()), self.app.get("browser"), self.app.get("game_version")
         for ready, expected in [(False, "浏览器已连接 · 等待游戏"), (True, "游戏已连接")]:
             self.app.queue.put((worker, {"type": "browser_status", "ready": ready}))
             self.app.poll()

@@ -18,6 +18,7 @@ from playwright.sync_api import (
 )
 
 from .vision import HEIGHT, WIDTH
+from .runtime import FROZEN, WORKSPACE, executable_command
 
 GAME_URL = "https://play.games.dmm.co.jp/game/muvluv_ggx_538269"
 CANVAS_HOST = "api-game.muvluv-girls-garden.com"
@@ -75,8 +76,9 @@ def open_assistant_browser(chromium: BrowserType, profile: Path, browser: str):
                 executable = windowless
         with (profile / "assistant-browser.log").open("ab") as log:
             process = subprocess.Popen(
+                executable_command("--browser-host", profile, browser) if FROZEN else
                 [str(executable), "-m", "muvluv_assistant.browser_host", str(profile), browser],
-                cwd=Path(__file__).resolve().parents[1], stdin=subprocess.DEVNULL,
+                cwd=WORKSPACE, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=log, close_fds=True,
                 creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
                                | (subprocess.CREATE_BREAKAWAY_FROM_JOB if os.environ.get("MUVLUV_GUI_WORKER") else 0))
@@ -366,11 +368,11 @@ class GameBrowser:
         self.page.mouse.click(x, y, delay=hold_ms)
 
 
-def find_ready_game(pages: list[Page]) -> GameBrowser | None:
+def find_ready_game(pages: list[Page], game_url: str = GAME_URL) -> GameBrowser | None:
     """Select a loaded game canvas from the already matched game tabs."""
     ready = []
     for page in pages:
-        game = GameBrowser(page)
+        game = GameBrowser(page, game_url=game_url)
         try:
             game._canvas()
         except CanvasNotReady:

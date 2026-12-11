@@ -1,47 +1,133 @@
-# MuvLuv 网页助手
+<div align="center">
 
-为《Muv-Luv 少女庭园》（マブラヴ ガールズガーデン）设计的跨平台 PC 助手，目标运行平台为 Windows、macOS 和 Linux。助手通过浏览器执行玩家选定的游戏任务，让桌面鼠标和前台窗口继续由玩家使用。[已验证的游戏入口](https://play.games.dmm.co.jp/game/muvluv_ggx_538269)
+<img src="docs/images/banner.png" width="100%" alt="Muv-Luv 少女庭园助手：迷宫周回、模拟训练、通用推图" />
 
-浏览器扩展支持剧情语音续播，以及一键静音或恢复当前游戏标签页的声音。Python 助手支持迷宫周回和模拟训练。
+**让重复探索交给助手，把鼠标留给自己。**
 
-[架构与功能设计](docs/design.md) · [迷宫周回与模板采集](docs/maze.md) · [模拟训练](docs/training.md) · [剧情语音扩展](https://github.com/ddddyyyy/muvluv-story-voice-extension)
+《マブラヴ ガールズガーデン》PC 网页版助手 · FANZA / 普通版可切换
 
-克隆后在项目根目录运行 `git submodule update --init --recursive`。迷宫、模拟训练和截图命令会启动独立 Chrome，并在打开游戏前自动加载 `extension` 子模块里的剧情语音扩展。独立窗口默认使用 `.local/browser-profile/`，首次在该窗口登录，以后复用该目录保存的登录状态和扩展设置。用 `--profile` 指定其他专用目录。扩展测试可运行 `node --test extension/tests/extension.test.cjs`。
+[下载 Release](https://github.com/ddddyyyy/muvluv-web-assistant/releases) · [快速开始](#快速开始) · [界面预览](#界面预览) · [使用文档](#使用文档) · [反馈问题](https://github.com/ddddyyyy/muvluv-web-assistant/issues)
 
-## 图形界面
+![Checks](https://github.com/ddddyyyy/muvluv-web-assistant/actions/workflows/checks.yml/badge.svg)
+![Release build](https://github.com/ddddyyyy/muvluv-web-assistant/actions/workflows/release.yml/badge.svg)
 
-先运行 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` 安装依赖。Windows 双击 `open-gui.cmd`，即可在桌面窗口配置并启动所有现有任务。也可运行 `.\.venv\Scripts\python.exe -m muvluv_assistant.gui`。界面提供迷宫、模拟训练、通用推图、截图、框选裁图和识别检查，支持保存预设、查看日志与停止任务。[界面使用与实现](docs/desktop-ui.md)
+</div>
 
-## 手动游玩与脚本接手
+## 可以做什么
 
-迷宫、模拟训练和通用推图运行时自动保存[运行诊断日志](docs/runtime-diagnostics.md)，日志区显示本次目录路径。遇到内存不足或页面崩溃后保留整个目录，即可对齐崩溃前的进程内存、系统内存和任务进度。
+| 功能 | 助手负责的事 |
+| --- | --- |
+| **迷宫周回** | 使用当前区域与阵容重复探索，支持从菜单进入，或接管进行中的一轮。 |
+| **路线与事件** | 调整休息、事件、普通、高危四类路线优先级；事件默认选第一项，中途商店跳过购物。 |
+| **结算采购** | 按报告 II → 报告 I → 其他 Daily → 采掘等顺序处理，分别配置报告属性、装备和圣遗物页签优先级。 |
+| **模拟训练** | 按指定属性顺序挑战，可用时跳过战斗；胜利继续下一关，战败、锁定或次数用尽后换下一个项目。 |
+| **通用推图** | 在选好的主线或活动节点连续战斗，遇到剧情入口、战败或无法继续时停止。 |
+| **方案与日志** | 保存不同任务方案，查看带时间戳的日志，暂停时保留现场截图和诊断记录。 |
+| **截图与识别** | 采集游戏画面、裁剪模板、检查识别，方便适配游戏更新。 |
+| **语音扩展** | 随包加载[剧情语音助手](https://github.com/ddddyyyy/muvluv-story-voice-extension)，支持语音续播、网页快捷按钮与标签页静音。 |
 
-Windows 可双击 `open-game.cmd`。也可在仓库根目录运行：
+助手通过独立的专用浏览器窗口操作网页画布，运行时无需占用桌面鼠标。任务和 GUI 退出后，游戏窗口仍可保留供手动游玩。
 
-```powershell
-.\.venv\Scripts\python.exe -m muvluv_assistant browser
+## 界面预览
+
+下面是实际 Qt 窗口的演示配置截图，不包含账号、登录状态或个人目录。
+
+### 迷宫探索与路线优先级
+
+![迷宫周回：独立继续按钮与路线优先级](docs/images/maze.png)
+
+<table>
+<tr>
+<td width="50%"><strong>结算采购</strong><br/><img src="docs/images/shop.png" alt="结算采购，使用游戏原图的优先级卡片"/></td>
+<td width="50%"><strong>模拟训练</strong><br/><img src="docs/images/training.png" alt="模拟训练属性选择和排序"/></td>
+</tr>
+</table>
+
+<details>
+<summary>查看游戏版本切换与设置</summary>
+
+![FANZA 与普通版自由切换](docs/images/settings.png)
+
+</details>
+
+## 快速开始
+
+### 方式一：免安装 Release
+
+1. 在 [Releases](https://github.com/ddddyyyy/muvluv-web-assistant/releases) 下载对应系统的压缩包并**完整解压**。不要只复制其中的可执行文件。
+2. 安装当前稳定版 **Google Chrome**。发布包包含 Python、Qt、Playwright 驱动、默认识别模板和语音扩展，**不包含浏览器**。
+3. Windows 双击 `open-gui.cmd` 或 `muvluv-assistant-gui.exe`。Linux 在桌面会话中运行 `./open-gui.sh`。
+4. 在「设置 → 游戏版本」选择 **FANZA（R18）** 或 **普通版（全年龄）**，点击「打开游戏」，首次登录专用浏览器。
+5. 配好任务，点击底部运行按钮。接管进行中的迷宫请用「继续迷宫探索」。
+
+| 发布包 | 使用环境 | 启动方式 |
+| --- | --- | --- |
+| `windows-x64.zip` | Windows x64 | `open-gui.cmd` |
+| `linux-x64.tar.gz` | Linux x64，有桌面环境；以 Ubuntu 22.04 / 更新的兼容系统为构建基线 | `./open-gui.sh` |
+
+Linux 需要系统 Qt 图形依赖及中文字体，安装命令见[部署与发布](docs/release.md#linux-运行依赖)。macOS 可以尝试源码启动，当前工作流不提供 macOS 二进制包，尚未完成实机验收。
+
+### 方式二：从源码启动
+
+需要 **Python 3.12、Git、Google Chrome**。必须拉取扩展子模块，GitHub 自动生成的源码 ZIP 不包含其完整内容。
+
+```bash
+git clone --recurse-submodules https://github.com/ddddyyyy/muvluv-web-assistant.git
+cd muvluv-web-assistant
 ```
 
-游戏窗口自动加载语音扩展，可以手动游玩。启动命令结束后浏览器保持打开，需要脚本接手时运行所需任务：
+**Windows**
 
 ```powershell
-.\.venv\Scripts\python.exe -m muvluv_assistant maze --rounds 2 --auto-enter
-.\.venv\Scripts\python.exe -m muvluv_assistant training --types smart cute
+.\setup.cmd
+.\open-gui.cmd
 ```
 
-两个任务任选其一。任务复用同一专用窗口与当前页面，结束后可以继续手动玩。接管已经进行的迷宫用 `maze --rounds 2 --resume`，按提示确认画面后开始。自定义 `--profile` 时，游戏启动与任务使用相同路径。运行任务时让脚本操作游戏。GUI、任务或启动终端退出后，Chrome 保持打开。关闭所有助手浏览器窗口，或在 GUI 设置中点「关闭助手浏览器」，即可退出浏览器。
+**Linux / macOS**
 
-## 模拟训练
-
-主线与活动也可在选好节点后运行 `.\.venv\Scripts\python.exe -m muvluv_assistant progress`，连续战斗至剧情入口、战败或无法继续识别的页面。[通用推图说明](docs/progress.md)
-
-在仓库根目录运行命令。脚本在独立窗口识别游戏画面后启动，首次登录或登录过期时按终端提示操作。可从主页、「クエスト」或「バトルシミュレート」列表开始。从训练关卡页或准备页重启时，脚本先回列表，再按指定顺序选择项目。
-
-```powershell
-.\.venv\Scripts\python.exe -m muvluv_assistant training
-.\.venv\Scripts\python.exe -m muvluv_assistant training --types smart cute
+```bash
+bash setup.sh
+./open-gui.sh
 ```
 
-默认按 `all → aggressive → smart → shy → cute` 执行。显式传入 `--types` 时按参数顺序执行，`--types all` 只打「全属性」。使用当前阵容，有可用的 `SKIP` 就点击。胜利后点「次へ」，留在当前项目继续挑战下一关。当前项目锁定或今日次数用尽时返回列表，败北时经「ホームへ」和「クエスト」返回列表，再选择下一项。
+已经克隆过的仓库可运行 `git submodule update --init --recursive` 补齐扩展。默认模板随源码提供；`.local` 中的自定义模板会优先使用。
 
-识别模板默认读取 `.local/training-templates/manifest.toml`，可用 `--templates` 指定路径。识别超时会暂停，可用 `--failure-image artifacts/training-paused.png` 保存现场。
+## 游戏版本与命令行
+
+游戏版本是全局设置，切换方案不会把它改回去。切换后点击「打开游戏」进入对应入口；原版本标签页会保留，任务只选择所配置的版本。切换前先结束当前任务。两个入口的账号登录和游戏数据以官方实际行为为准，助手不会搬迁存档。
+
+- [普通版（全年龄）](https://play.games.dmm.com/game/muvluv_gg_879524)
+- [FANZA 版（R18）](https://play.games.dmm.co.jp/game/muvluv_ggx_538269)
+
+源码命令行示例（Windows 将 `.venv/bin/python` 换为 `.venv\Scripts\python.exe`；免安装包直接使用 `muvluv-assistant` / `muvluv-assistant.exe`）：
+
+```bash
+# 打开普通版供手动游玩
+.venv/bin/python -m muvluv_assistant browser --game-version general
+
+# 自动进入当前区域并周回两次
+.venv/bin/python -m muvluv_assistant maze --rounds 2 --auto-enter --game-version general
+
+# 接管进行中的迷宫，当前这轮计入次数
+.venv/bin/python -m muvluv_assistant maze --rounds 2 --resume --game-version general
+
+# 只挑战指定训练属性
+.venv/bin/python -m muvluv_assistant training --types smart cute --game-version general
+```
+
+省略 `--game-version` 时命令行沿用 FANZA 入口。游戏窗口与任务必须使用相同的 `--profile`。使用 Chromium 时，源码环境先运行 `.venv/bin/python -m playwright install chromium`，再指定 `--browser chromium`；免安装包推荐使用已安装的 Chrome。
+
+## 使用边界与验证范围
+
+- 迷宫周回沿用玩家当前选定的区域与阵容；路线策略只比较当前可用节点，不负责自动切到下一片区域。
+- 无法识别、长时间无响应等情况会暂停并留下日志，游戏更新后可能需要更新模板。
+- `.local/` 保存方案与专用浏览器登录数据，`artifacts/` 保存本地诊断。反馈问题时只提供必要日志和截图，不要上传浏览器用户目录。
+- Windows 已完成本地二进制构建与资源、GUI、子进程启动检查；Linux 配置了原生 CI 构建与离线测试，真实桌面及游戏流程仍需实机验收。普通版已接入入口、版本隔离和状态检测，完整战斗与剧情仍待实机验收。
+
+## 使用文档
+
+[桌面界面](docs/desktop-ui.md) · [迷宫周回](docs/maze.md) · [模拟训练](docs/training.md) · [通用推图](docs/progress.md) · [诊断日志](docs/runtime-diagnostics.md) · [部署与发布](docs/release.md) · [架构设计](docs/design.md)
+
+## 致谢与素材
+
+助手头像是参考桃園める设计的 Q 版形象，也用于窗口图标与项目封面。游戏截图、角色与 UI 素材的权利属于各自权利人；本项目是非官方工具。模板来源、第三方组件和授权说明见 [素材与第三方说明](docs/credits.md)。

@@ -13,6 +13,8 @@ from .vision import HEIGHT, WIDTH, Template, load_templates
 
 TRAINING_TYPES = ("all", "aggressive", "smart", "shy", "cute")
 DEFAULT_TEMPLATES = Path(".local/training-templates/manifest.toml")
+if not DEFAULT_TEMPLATES.is_file():
+    DEFAULT_TEMPLATES = Path(__file__).with_name("assets") / "defaults/training/manifest.toml"
 Point = tuple[float, float]
 
 # A page is actionable only when its anchors agree with the current phase.

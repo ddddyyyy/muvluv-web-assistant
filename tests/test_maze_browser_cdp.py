@@ -258,7 +258,7 @@ class BrowserCdpTests(unittest.TestCase):
             self.assertEqual(open_browser(args, profiles), 0)
 
             launch.assert_called_once_with(playwright.return_value.__enter__.return_value.chromium, DEFAULT_PROFILE, "chrome")
-            self.assertEqual(wait.call_args_list, [call(context), call(context)])
+            self.assertEqual(wait.call_args_list, [call(context, game_url=GAME_URL), call(context, game_url=GAME_URL)])
             prompt.assert_called_once()
             run.assert_called_once_with(page, profiles, 1, None, auto_enter=True, resume=False, floor=None)
             launch.return_value.__exit__.assert_called_once()

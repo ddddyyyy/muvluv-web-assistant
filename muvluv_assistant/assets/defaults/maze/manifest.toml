@@ -1,0 +1,859 @@
+finish_shop = true
+
+[templates.explore]
+file = "explore.png"
+region = [1108, 647, 110, 63]
+threshold = 0.9
+
+[templates.prepare_button]
+file = "prepare_button.png"
+region = [1071, 561, 157, 60]
+threshold = 0.9
+
+[templates.battle_display]
+file = "battle_display.png"
+region = [855, 0, 138, 50]
+threshold = 0.9
+
+[templates.battle_skip]
+file = "battle_skip.png"
+region = [1130, 40, 140, 60]
+threshold = 0.9
+min_light = 100.0
+
+[templates.loading_mark]
+file = "loading_mark.png"
+region = [566, 287, 153, 149]
+threshold = 0.9
+
+[templates.ordinary_victory]
+file = "ordinary_victory.png"
+region = [676, 12, 395, 181]
+threshold = 0.9
+
+[templates.ordinary_next]
+file = "ordinary_next.png"
+region = [1105, 636, 98, 61]
+threshold = 0.9
+
+[templates.relic_title]
+file = "relic_title.png"
+region = [498, 0, 283, 65]
+threshold = 0.9
+
+[templates.route_title]
+file = "route_title.png"
+region = [518, 0, 245, 64]
+threshold = 0.9
+
+[templates.route_confirm]
+file = "route_confirm_right.png"
+region = [1168, 638, 78, 43]
+threshold = 0.87
+min_light = 125
+
+[templates.event_next]
+file = "event_next.png"
+region = [1103, 639, 93, 61]
+threshold = 0.9
+
+[templates.result_title]
+file = "result_title.png"
+region = [421, 19, 440, 69]
+threshold = 0.9
+
+[templates.result_next]
+file = "result_next.png"
+region = [1103, 648, 90, 59]
+threshold = 0.9
+
+[templates.shop_title]
+file = "shop_title.png"
+region = [91, 6, 204, 57]
+threshold = 0.9
+
+[templates.shop_done]
+file = "shop_done.png"
+region = [1111, 633, 98, 66]
+threshold = 0.9
+
+[templates.ore_zero]
+file = "ore_zero.png"
+region = [1191, 40, 65, 33]
+threshold = 0.98
+
+[templates.ore_warning]
+file = "ore_warning.png"
+region = [365, 368, 549, 60]
+threshold = 0.9
+
+[templates.achievement_title]
+file = "achievement_title.png"
+region = [515, 29, 250, 65]
+threshold = 0.91
+
+[templates.achievement_close]
+file = "achievement_close.png"
+region = [564, 616, 153, 67]
+threshold = 0.9
+
+[[scenes]]
+id = "maze-ready"
+kind = "ready"
+require = ["nav_maze_ready", "explore"]
+click = "explore"
+next = ["battle-skip", "battle-win", "route-confirm-default"]
+timeout = 240
+
+[[scenes]]
+id = "battle"
+kind = "wait"
+require = ["battle_display"]
+exclude = ["battle_skip"]
+
+[[scenes]]
+id = "battle-skip"
+kind = "step"
+require = ["battle_display", "battle_skip"]
+click = "battle_skip"
+next = ["battle-win", "maze-results"]
+timeout = 240
+retry = true
+retry_delay = 2.0
+max_retries = 5
+
+[[scenes]]
+id = "loading"
+kind = "wait"
+require = ["loading_mark"]
+
+[[scenes]]
+id = "battle-win"
+kind = "step"
+require = ["ordinary_victory", "ordinary_next"]
+click = "ordinary_next"
+next = ["relic", "route-confirm-default", "support-skip", "maze-results"]
+retry = true
+retry_delay = 2.5
+max_retries = 3
+
+[[scenes]]
+id = "relic"
+kind = "step"
+require = ["relic_title"]
+click = "relic_title"
+next = ["route-confirm-default", "support-skip", "route-shop-skip", "final-shop"]
+click_offset = [0, 220]
+retry = true
+retry_delay = 2.5
+max_retries = 3
+
+[templates.support_title]
+file = "support_heading.png"
+region = [475, 155, 292, 75]
+threshold = 0.89
+
+[templates.support_leave]
+file = "support_leave.png"
+region = [1074, 638, 153, 61]
+threshold = 0.92
+
+[templates.route_shop_title]
+file = "route_shop_title.png"
+region = [47, 383, 223, 69]
+threshold = 0.92
+
+[[scenes]]
+id = "route-shop-skip"
+kind = "step"
+require = ["route_shop_title", "support_leave"]
+click = "support_leave"
+timeout = 60
+next = ["route-confirm-default", "final-shop", "battle-skip", "battle-win", "maze-results"]
+
+[[scenes]]
+id = "support-skip"
+kind = "step"
+require = ["support_title", "support_leave"]
+click = "support_leave"
+next = ["route-confirm-default", "route-shop-skip", "final-shop", "battle-skip", "battle-win", "maze-results"]
+
+[[scenes]]
+id = "route-confirm-default"
+kind = "step"
+require = ["route_title", "route_confirm"]
+click = "route_confirm"
+click_offset = [-55, 0]
+next = ["battle-skip", "battle-win", "relic", "event-first", "route-shop-skip", "maze-results", "final-shop"]
+timeout = 240
+retry = true
+retry_delay = 2.5
+max_retries = 3
+
+[templates.event_panel]
+file = "event_panel.png"
+region = [1186, 55, 83, 220]
+threshold = 0.92
+
+[templates.event_option]
+file = "event_option.png"
+region = [585, 317, 37, 270]
+threshold = 0.92
+topmost = true
+
+[[scenes]]
+id = "event-first"
+kind = "step"
+require = ["event_panel", "event_option"]
+exclude = ["event_next"]
+click = "event_option"
+click_offset = [100, 0]
+next = ["event-result", "route-confirm-default", "relic", "support-skip", "route-shop-skip", "battle-skip", "battle-win", "maze-results"]
+
+[[scenes]]
+id = "event-result"
+kind = "step"
+require = ["event_panel", "event_next"]
+click = "event_next"
+next = ["event-first", "route-confirm-default", "relic", "support-skip", "route-shop-skip", "battle-skip", "battle-win", "maze-results"]
+
+[[scenes]]
+id = "maze-results"
+kind = "results"
+require = ["result_title", "result_next"]
+click = "result_next"
+next = ["final-shop"]
+
+[[scenes]]
+id = "final-shop"
+kind = "shop"
+require = ["shop_title", "shop_done"]
+exclude = ["ore_warning"]
+next = ["maze-entry"]
+timeout = 30
+
+[[scenes]]
+id = "maze-entry"
+kind = "entry"
+require = ["nav_maze_lobby", "prepare_button"]
+click = "prepare_button"
+next = ["maze-ready"]
+retry = true
+retry_delay = 2.5
+max_retries = 3
+
+[[scenes]]
+id = "achievement-unlock"
+kind = "popup"
+require = ["achievement_title", "achievement_close"]
+click = "achievement_close"
+next = []
+
+[templates.battle_defeat]
+file = "battle_defeat.png"
+region = [312, 0, 666, 190]
+threshold = 0.91
+
+[templates.defeat_next]
+file = "defeat_next.png"
+region = [1081, 638, 150, 61]
+threshold = 0.90
+
+[[scenes]]
+id = "battle-defeat"
+kind = "defeat"
+require = ["battle_defeat"]
+click = "defeat_next"
+next = ["maze-results", "final-shop", "maze-entry"]
+
+[[scenes]]
+id = "unspent-ore-confirmation"
+kind = "stop"
+require = ["ore_warning"]
+
+[templates.daily_on]
+file = "daily_on.png"
+region = [40, 210, 86, 41]
+threshold = 0.9
+min_light = 100
+max_light = 185
+
+[templates.daily_off]
+file = "daily_off.png"
+region = [40, 210, 86, 41]
+threshold = 0.9
+min_light = 167
+max_light = 255
+
+[templates.equipment_on]
+file = "equipment_on.png"
+region = [11, 290, 142, 50]
+threshold = 0.9
+min_light = 100
+max_light = 185
+
+[templates.equipment_off]
+file = "equipment_off.png"
+region = [11, 290, 142, 50]
+threshold = 0.9
+min_light = 167
+max_light = 255
+
+[templates.mining_on]
+file = "mining_on.png"
+region = [50, 377, 64, 46]
+threshold = 0.9
+min_light = 100
+max_light = 185
+
+[templates.mining_off]
+file = "mining_off.png"
+region = [50, 377, 64, 46]
+threshold = 0.9
+min_light = 167
+max_light = 255
+
+[templates.artifact_on]
+file = "artifact_on.png"
+region = [33, 457, 103, 63]
+threshold = 0.9
+min_light = 100
+max_light = 185
+
+[templates.artifact_off]
+file = "artifact_off.png"
+region = [33, 457, 103, 63]
+threshold = 0.9
+min_light = 167
+max_light = 255
+
+[templates.skill_i_on]
+file = "skill_i_on.png"
+region = [183, 106, 125, 33]
+threshold = 0.9
+min_light = 100
+max_light = 175
+
+[templates.skill_i_off]
+file = "skill_i_off.png"
+region = [183, 106, 125, 33]
+threshold = 0.9
+min_light = 178
+max_light = 255
+
+[templates.skill_ii_on]
+file = "skill_ii_on.png"
+region = [327, 106, 146, 33]
+threshold = 0.9
+min_light = 100
+max_light = 175
+
+[templates.skill_ii_off]
+file = "skill_ii_off.png"
+region = [327, 106, 146, 33]
+threshold = 0.9
+min_light = 178
+max_light = 255
+
+[templates.disk_locked]
+file = "disk_locked.png"
+region = [496, 106, 113, 33]
+threshold = 0.9
+min_light = 0
+max_light = 125
+
+[templates.unit_locked]
+file = "unit_locked.png"
+region = [650, 106, 112, 33]
+threshold = 0.9
+min_light = 0
+max_light = 125
+
+[templates.active_tab_edge]
+file = "active_tab_edge.png"
+region = [176, 103, 26, 37]
+threshold = 0.82
+min_light = 0
+max_light = 255
+
+[templates.physical_on]
+file = "active_tab_edge.png"
+region = [175, 103, 28, 38]
+threshold = 0.82
+min_light = 100
+max_light = 185
+
+[templates.physical_off]
+file = "active_tab_edge.png"
+region = [175, 103, 28, 38]
+threshold = 0.82
+min_light = 190
+max_light = 255
+
+[templates.energy_on]
+file = "active_tab_edge.png"
+region = [328, 103, 28, 38]
+threshold = 0.82
+min_light = 100
+max_light = 185
+
+[templates.energy_off]
+file = "energy_off.png"
+region = [346, 107, 104, 31]
+threshold = 0.86
+min_light = 173
+max_light = 255
+
+[templates.agile_on]
+file = "active_tab_edge.png"
+region = [482, 103, 28, 38]
+threshold = 0.82
+min_light = 100
+max_light = 185
+
+[templates.agile_off]
+file = "agile_off.png"
+region = [500, 107, 104, 31]
+threshold = 0.86
+min_light = 173
+max_light = 255
+
+[templates.daily_buy_mark]
+file = "daily_buy_mark.png"
+region = [564, 202, 58, 34]
+threshold = 0.9
+min_light = 150
+max_light = 255
+
+[templates.daily_disabled_mark]
+file = "daily_disabled_mark.png"
+region = [499, 200, 55, 39]
+threshold = 0.88
+min_light = 0
+max_light = 90
+
+[templates.upgrade_unavailable_mark]
+file = "upgrade_unavailable_mark.png"
+region = [496, 211, 200, 50]
+threshold = 0.9
+min_light = 90
+max_light = 180
+
+[templates.buy_0]
+file = "daily_buy_mark.png"
+region = [553, 200, 82, 40]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.grey_0]
+file = "daily_disabled_mark.png"
+region = [494, 197, 65, 45]
+threshold = 0.88
+min_light = 0
+max_light = 90
+
+[templates.upgrade_0]
+file = "BuyUpgrade.png"
+region = [494, 205, 203, 57]
+threshold = 0.87
+min_light = 145
+max_light = 255
+
+[templates.invest_0]
+file = "BuyInvest.png"
+region = [494, 205, 203, 57]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.unavailable_0]
+file = "upgrade_unavailable_mark.png"
+region = [494, 205, 203, 57]
+threshold = 0.87
+min_light = 90
+max_light = 180
+
+[templates.buy_1]
+file = "daily_buy_mark.png"
+region = [1077, 200, 81, 40]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.grey_1]
+file = "daily_disabled_mark.png"
+region = [1017, 197, 66, 45]
+threshold = 0.88
+min_light = 0
+max_light = 90
+
+[templates.upgrade_1]
+file = "BuyUpgrade.png"
+region = [1017, 205, 204, 57]
+threshold = 0.87
+min_light = 145
+max_light = 255
+
+[templates.invest_1]
+file = "BuyInvest.png"
+region = [1017, 205, 204, 57]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.unavailable_1]
+file = "upgrade_unavailable_mark.png"
+region = [1017, 205, 204, 57]
+threshold = 0.87
+min_light = 90
+max_light = 180
+
+[templates.buy_2]
+file = "daily_buy_mark.png"
+region = [553, 332, 82, 40]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.grey_2]
+file = "daily_disabled_mark.png"
+region = [494, 329, 65, 45]
+threshold = 0.88
+min_light = 0
+max_light = 90
+
+[templates.upgrade_2]
+file = "BuyUpgrade.png"
+region = [494, 337, 203, 57]
+threshold = 0.87
+min_light = 145
+max_light = 255
+
+[templates.invest_2]
+file = "BuyInvest.png"
+region = [494, 337, 203, 57]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.unavailable_2]
+file = "upgrade_unavailable_mark.png"
+region = [494, 337, 203, 57]
+threshold = 0.87
+min_light = 90
+max_light = 180
+
+[templates.buy_3]
+file = "daily_buy_mark.png"
+region = [1077, 332, 81, 40]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.grey_3]
+file = "daily_disabled_mark.png"
+region = [1017, 329, 66, 45]
+threshold = 0.88
+min_light = 0
+max_light = 90
+
+[templates.upgrade_3]
+file = "BuyUpgrade.png"
+region = [1017, 337, 204, 57]
+threshold = 0.87
+min_light = 145
+max_light = 255
+
+[templates.invest_3]
+file = "BuyInvest.png"
+region = [1017, 337, 204, 57]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.unavailable_3]
+file = "upgrade_unavailable_mark.png"
+region = [1017, 337, 204, 57]
+threshold = 0.87
+min_light = 90
+max_light = 180
+
+[templates.buy_4]
+file = "daily_buy_mark.png"
+region = [553, 464, 82, 40]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.grey_4]
+file = "daily_disabled_mark.png"
+region = [494, 461, 65, 45]
+threshold = 0.88
+min_light = 0
+max_light = 90
+
+[templates.upgrade_4]
+file = "BuyUpgrade.png"
+region = [494, 469, 203, 57]
+threshold = 0.87
+min_light = 145
+max_light = 255
+
+[templates.invest_4]
+file = "BuyInvest.png"
+region = [494, 469, 203, 57]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.unavailable_4]
+file = "upgrade_unavailable_mark.png"
+region = [494, 469, 203, 57]
+threshold = 0.87
+min_light = 90
+max_light = 180
+
+[templates.buy_5]
+file = "daily_buy_mark.png"
+region = [1077, 464, 81, 40]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.grey_5]
+file = "daily_disabled_mark.png"
+region = [1017, 461, 66, 45]
+threshold = 0.88
+min_light = 0
+max_light = 90
+
+[templates.upgrade_5]
+file = "BuyUpgrade.png"
+region = [1017, 469, 204, 57]
+threshold = 0.87
+min_light = 145
+max_light = 255
+
+[templates.invest_5]
+file = "BuyInvest.png"
+region = [1017, 469, 204, 57]
+threshold = 0.87
+min_light = 150
+max_light = 255
+
+[templates.unavailable_5]
+file = "upgrade_unavailable_mark.png"
+region = [1017, 469, 204, 57]
+threshold = 0.87
+min_light = 90
+max_light = 180
+
+[templates.disk_on]
+file = "active_tab_edge.png"
+region = [482, 103, 33, 38]
+threshold = 0.86
+min_light = 130
+max_light = 185
+
+[templates.unit_on]
+file = "active_tab_edge.png"
+region = [636, 103, 33, 38]
+threshold = 0.86
+min_light = 130
+max_light = 185
+
+[templates.level_max_0]
+file = "level_max.png"
+region = [494, 205, 203, 57]
+threshold = 0.9
+
+[templates.level_max_1]
+file = "level_max.png"
+region = [1017, 205, 204, 57]
+threshold = 0.9
+
+[templates.level_max_2]
+file = "level_max.png"
+region = [494, 337, 203, 57]
+threshold = 0.9
+
+[templates.level_max_3]
+file = "level_max.png"
+region = [1017, 337, 204, 57]
+threshold = 0.9
+
+[templates.level_max_4]
+file = "level_max.png"
+region = [494, 469, 203, 57]
+threshold = 0.9
+
+[templates.level_max_5]
+file = "level_max.png"
+region = [1017, 469, 204, 57]
+threshold = 0.9
+
+[shop]
+zero = "ore_zero"
+done = "shop_done"
+
+[[shop.pages]]
+name = "skill_ii"
+tabs = [{ selected = "daily_on", available = "daily_off" }, { selected = "skill_ii_on", available = "skill_ii_off" }]
+slots = [{ enabled = ["buy_0"], disabled = ["grey_0"], material = "aggressive" }, { enabled = ["buy_1"], disabled = ["grey_1"], material = "smart" }, { enabled = ["buy_2"], disabled = ["grey_2"], material = "shy" }, { enabled = ["buy_3"], disabled = ["grey_3"], material = "cute" }, { enabled = ["buy_4"], disabled = ["grey_4"], material = "comical" }, { enabled = ["buy_5"], disabled = ["grey_5"], material = "clever" }]
+
+[[shop.pages]]
+name = "skill_i"
+tabs = [{ selected = "daily_on", available = "daily_off" }, { selected = "skill_i_on", available = "skill_i_off" }]
+slots = [{ enabled = ["buy_0"], disabled = ["grey_0"], material = "aggressive" }, { enabled = ["buy_1"], disabled = ["grey_1"], material = "smart" }, { enabled = ["buy_2"], disabled = ["grey_2"], material = "shy" }, { enabled = ["buy_3"], disabled = ["grey_3"], material = "cute" }, { enabled = ["buy_4"], disabled = ["grey_4"], material = "comical" }, { enabled = ["buy_5"], disabled = ["grey_5"], material = "clever" }]
+
+[[shop.pages]]
+name = "disk"
+tabs = [{ selected = "daily_on", available = "daily_off" }, { selected = "disk_on", locked = "disk_locked" }]
+slots = [{ enabled = ["buy_0"], disabled = ["grey_0"] }, { enabled = ["buy_1"], disabled = ["grey_1"] }, { enabled = ["buy_2"], disabled = ["grey_2"] }, { enabled = ["buy_3"], disabled = ["grey_3"] }, { enabled = ["buy_4"], disabled = ["grey_4"] }, { enabled = ["buy_5"], disabled = ["grey_5"] }]
+
+[[shop.pages]]
+name = "unit"
+tabs = [{ selected = "daily_on", available = "daily_off" }, { selected = "unit_on", locked = "unit_locked" }]
+slots = [{ enabled = ["buy_0"], disabled = ["grey_0"] }, { enabled = ["buy_1"], disabled = ["grey_1"] }, { enabled = ["buy_2"], disabled = ["grey_2"] }, { enabled = ["buy_3"], disabled = ["grey_3"] }, { enabled = ["buy_4"], disabled = ["grey_4"] }, { enabled = ["buy_5"], disabled = ["grey_5"] }]
+
+[[shop.pages]]
+name = "mining"
+tabs = [{ selected = "mining_on", available = "mining_off" }]
+allow_unmarked_slots = true
+slots = [{ enabled = ["upgrade_0", "invest_0"], disabled = ["unavailable_0", "level_max_0"] }, { enabled = ["upgrade_1", "invest_1"], disabled = ["unavailable_1", "level_max_1"] }, { enabled = ["upgrade_2", "invest_2"], disabled = ["unavailable_2", "level_max_2"] }]
+
+[[shop.pages]]
+name = "equipment_physical"
+tabs = [{ selected = "equipment_on", available = "equipment_off" }, { selected = "physical_on", available = "physical_off" }]
+allow_unmarked_slots = true
+slots = [{ enabled = ["upgrade_0", "invest_0"], disabled = ["unavailable_0", "level_max_0"] }, { enabled = ["upgrade_1", "invest_1"], disabled = ["unavailable_1", "level_max_1"] }, { enabled = ["upgrade_2", "invest_2"], disabled = ["unavailable_2", "level_max_2"] }, { enabled = ["upgrade_3", "invest_3"], disabled = ["unavailable_3", "level_max_3"] }]
+
+[[shop.pages]]
+name = "equipment_energy"
+tabs = [{ selected = "equipment_on", available = "equipment_off" }, { selected = "energy_on", available = "energy_off" }]
+allow_unmarked_slots = true
+slots = [{ enabled = ["upgrade_0", "invest_0"], disabled = ["unavailable_0", "level_max_0"] }, { enabled = ["upgrade_1", "invest_1"], disabled = ["unavailable_1", "level_max_1"] }, { enabled = ["upgrade_2", "invest_2"], disabled = ["unavailable_2", "level_max_2"] }, { enabled = ["upgrade_3", "invest_3"], disabled = ["unavailable_3", "level_max_3"] }]
+
+[[shop.pages]]
+name = "equipment_agile"
+tabs = [{ selected = "equipment_on", available = "equipment_off" }, { selected = "agile_on", available = "agile_off" }]
+allow_unmarked_slots = true
+slots = [{ enabled = ["upgrade_0", "invest_0"], disabled = ["unavailable_0", "level_max_0"] }, { enabled = ["upgrade_1", "invest_1"], disabled = ["unavailable_1", "level_max_1"] }, { enabled = ["upgrade_2", "invest_2"], disabled = ["unavailable_2", "level_max_2"] }, { enabled = ["upgrade_3", "invest_3"], disabled = ["unavailable_3", "level_max_3"] }]
+
+[[shop.pages]]
+name = "artifact_physical"
+tabs = [{ selected = "artifact_on", available = "artifact_off" }, { selected = "physical_on", available = "physical_off" }]
+allow_unmarked_slots = true
+slots = [{ enabled = ["upgrade_0", "invest_0"], disabled = ["unavailable_0", "level_max_0"] }, { enabled = ["upgrade_1", "invest_1"], disabled = ["unavailable_1", "level_max_1"] }, { enabled = ["upgrade_2", "invest_2"], disabled = ["unavailable_2", "level_max_2"] }, { enabled = ["upgrade_3", "invest_3"], disabled = ["unavailable_3", "level_max_3"] }, { enabled = ["upgrade_4", "invest_4"], disabled = ["unavailable_4", "level_max_4"] }]
+
+[[shop.pages]]
+name = "artifact_energy"
+tabs = [{ selected = "artifact_on", available = "artifact_off" }, { selected = "energy_on", available = "energy_off" }]
+allow_unmarked_slots = true
+slots = [{ enabled = ["upgrade_0", "invest_0"], disabled = ["unavailable_0", "level_max_0"] }, { enabled = ["upgrade_1", "invest_1"], disabled = ["unavailable_1", "level_max_1"] }, { enabled = ["upgrade_2", "invest_2"], disabled = ["unavailable_2", "level_max_2"] }, { enabled = ["upgrade_3", "invest_3"], disabled = ["unavailable_3", "level_max_3"] }, { enabled = ["upgrade_4", "invest_4"], disabled = ["unavailable_4", "level_max_4"] }]
+
+[[shop.pages]]
+name = "artifact_agile"
+tabs = [{ selected = "artifact_on", available = "artifact_off" }, { selected = "agile_on", available = "agile_off" }]
+allow_unmarked_slots = true
+slots = [{ enabled = ["upgrade_0", "invest_0"], disabled = ["unavailable_0", "level_max_0"] }, { enabled = ["upgrade_1", "invest_1"], disabled = ["unavailable_1", "level_max_1"] }, { enabled = ["upgrade_2", "invest_2"], disabled = ["unavailable_2", "level_max_2"] }, { enabled = ["upgrade_3", "invest_3"], disabled = ["unavailable_3", "level_max_3"] }, { enabled = ["upgrade_4", "invest_4"], disabled = ["unavailable_4", "level_max_4"] }]
+
+[templates.nav_quest_title]
+file = "nav_quest_title.png"
+region = [102, 14, 114, 44]
+threshold = 0.91
+min_light = 120
+
+[templates.nav_maze_tile]
+file = "nav_maze_tile.png"
+region = [1027, 294, 180, 55]
+threshold = 0.89
+min_light = 135
+
+[templates.nav_home_icon]
+file = "nav_home_icon.png"
+region = [1058, 10, 61, 51]
+threshold = 0.9
+min_light = 140
+
+[templates.nav_mail_icon]
+file = "nav_mail_icon.png"
+region = [1133, 9, 65, 54]
+threshold = 0.89
+min_light = 135
+
+[templates.nav_quest_bar]
+file = "nav_quest_bar.png"
+region = [725, 669, 99, 37]
+threshold = 0.86
+min_light = 153
+
+[templates.nav_maze_lobby]
+file = "nav_maze_lobby.png"
+region = [100, 13, 145, 44]
+threshold = 0.92
+min_light = 170
+
+[templates.nav_maze_ready]
+file = "nav_maze_ready.png"
+region = [100, 13, 165, 44]
+threshold = 0.92
+min_light = 170
+
+[[scenes]]
+id = "navigate-maze-menu"
+kind = "navigate"
+require = ["nav_quest_title", "nav_maze_tile"]
+exclude = ["nav_normal_area"]
+click = "nav_maze_tile"
+next = ["navigate-normal-area", "maze-entry", "maze-ready"]
+
+[[scenes]]
+id = "navigate-quest"
+kind = "navigate"
+require = ["nav_quest_bar"]
+exclude = ["nav_normal_area", "nav_maze_tile", "nav_maze_lobby", "nav_maze_ready"]
+click = "nav_quest_bar"
+next = ["navigate-maze-menu"]
+
+[[scenes]]
+id = "navigate-home"
+kind = "navigate"
+require = ["nav_home_icon", "nav_mail_icon"]
+exclude = ["nav_normal_area", "nav_maze_tile", "nav_quest_bar", "nav_inactive_quest", "nav_maze_lobby", "nav_maze_ready"]
+click = "nav_home_icon"
+next = ["navigate-quest", "navigate-quest-inactive", "navigate-maze-menu"]
+
+[templates.nav_inactive_quest]
+file = "nav_inactive_quest.png"
+region = [722, 666, 103, 36]
+threshold = 0.86
+min_light = 150
+
+[[scenes]]
+id = "navigate-quest-inactive"
+kind = "navigate"
+require = ["nav_inactive_quest"]
+exclude = ["nav_normal_area", "nav_maze_tile", "nav_quest_bar", "nav_maze_lobby", "nav_maze_ready"]
+click = "nav_inactive_quest"
+next = ["navigate-maze-menu"]
+
+[templates.nav_normal_area]
+file = "nav_normal_area.png"
+region = [300, 509, 273, 84]
+threshold = 0.91
+min_light = 145
+
+[templates.nav_normal_area_header]
+file = "nav_normal_area_header.png"
+region = [544, 118, 86, 40]
+threshold = 0.9
+min_light = 150
+
+[[scenes]]
+id = "navigate-normal-area"
+kind = "navigate"
+require = ["nav_normal_area", "nav_normal_area_header"]
+click = "nav_normal_area"
+next = ["maze-entry", "maze-ready"]

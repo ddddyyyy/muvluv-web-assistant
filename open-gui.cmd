@@ -1,5 +1,9 @@
 @echo off
 cd /d "%~dp0"
+if exist "muvluv-assistant-gui.exe" (
+    "muvluv-assistant-gui.exe"
+    exit /b
+)
 if not exist ".venv\Scripts\python.exe" (
     echo Project Python environment not found: .venv\Scripts\python.exe
     pause

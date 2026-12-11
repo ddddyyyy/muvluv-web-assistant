@@ -18,6 +18,8 @@ from .maze import maze_manifests
 from .shop import SHOP_TYPES
 from .routes import DEFAULT_ROUTE_PRIORITY
 from .workspace_art import SceneArt, SceneHeader
+from .runtime import FROZEN, WORKSPACE, RESOURCES, executable_command
+from .editions import EDITION_LABELS
 
 from PySide6.QtCore import Qt, QEvent, QTimer, QRect, Signal, QSize
 from PySide6.QtGui import QPixmap, QPainter, QPen, QIcon, QColor, QBrush, QPalette
@@ -29,12 +31,12 @@ from PySide6.QtWidgets import (
     QStyledItemDelegate, QStyleOptionViewItem, QStyleOptionTabWidgetFrame, QStyle,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = WORKSPACE
 CONFIG = ROOT / ".local/gui.json"
 CANCEL_GRACE_SECONDS = 3
 TASKS = ("迷宫周回", "模拟训练", "通用推图", "诊断工具", "设置")
 PAGES = ("方案信息", *TASKS[:3], "运行", *TASKS[3:])
-GLOBAL_FIELDS = {"profile", "browser", "failure_enabled", "failure_dir"}
+GLOBAL_FIELDS = {"profile", "browser", "game_version", "failure_enabled", "failure_dir"}
 MATERIALS = ("aggressive", "smart", "shy", "cute", "comical", "clever")
 TYPES = ("all", "aggressive", "smart", "shy", "cute")
 LABELS = {"all": "全属性", "aggressive": "Aggressive", "smart": "Smart", "shy": "Shy",
@@ -113,8 +115,8 @@ QTabBar#schemes::tab:disabled { color: #758394; }
 QTabBar::tab:disabled { background: #f2f4f8; color: #8996a8; border-color: #d6deea; }
 QTabBar::close-button { image: url("$CLOSE"); width: 16px; height: 16px; border-radius: 4px; }
 QTabBar::close-button:hover { background: #f9d9e9; }
-""".replace("$CHEVRON", (ROOT / "muvluv_assistant/assets/gui/chevron.svg").as_posix()).replace(
-    "$CLOSE", (ROOT / "muvluv_assistant/assets/gui/close.svg").as_posix())
+""".replace("$CHEVRON", (RESOURCES / "muvluv_assistant/assets/gui/chevron.svg").as_posix()).replace(
+    "$CLOSE", (RESOURCES / "muvluv_assistant/assets/gui/close.svg").as_posix())
 
 
 class Worker:
@@ -133,7 +135,7 @@ class Worker:
             interpreter = interpreter.with_name("python.exe")
         try:
             self.process = subprocess.Popen(
-                [str(interpreter), "-u", "-c",
+                executable_command("--worker", *args) if FROZEN else [str(interpreter), "-u", "-c",
                  "import json,os,runpy,sys; "
                  "print(json.dumps({'type':'worker_started','pid':os.getpid()}),flush=True); "
                  "gate=sys.stdin.readline(); "
@@ -440,7 +442,7 @@ class OrderedOptions(QWidget):
         super().__init__()
         self.values = tuple(values)
         self.order_only = order_only
-        self.icon_dir = ROOT / "muvluv_assistant/assets/gui/attributes" / icon_group
+        self.icon_dir = RESOURCES / "muvluv_assistant/assets/gui/attributes" / icon_group
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
@@ -606,7 +608,7 @@ class AssistantApp(QMainWindow):
         self.title_grid.setSpacing(6)
         self.title_grid.setColumnStretch(1, 1)
         self.title_avatar = QLabel()
-        meru = QIcon(str(ROOT / "muvluv_assistant/assets/gui/meru.ico"))
+        meru = QIcon(str(RESOURCES / "muvluv_assistant/assets/gui/meru.ico"))
         self.title_avatar.setPixmap(meru.pixmap(QSize(28, 28)))
         self.title_avatar.setAccessibleName("少女庭园助手")
         self.title_grid.addWidget(self.title_avatar, 0, 0)
@@ -892,7 +894,7 @@ class AssistantApp(QMainWindow):
         self.orders["training"] = OrderedOptions(TYPES, TYPES)
         training.addWidget(self.orders["training"])
         options = self.advanced(training, "模板设置")
-        options.addWidget(self.field("training_templates", "训练模板", ".local/training-templates/manifest.toml", browse="file"))
+        options.addWidget(self.field("training_templates", "训练模板（留空使用默认模板）", browse="file"))
         progress = self.page_layouts["通用推图"]
         progress.addWidget(label("先在游戏中选好主线或活动节点。战斗会自动跳过，遇到剧情入口或战败时停止。", "muted"))
         options = self.advanced(progress, "模板设置")
@@ -934,6 +936,8 @@ class AssistantApp(QMainWindow):
 
     def build_settings(self):
         layout = self.page_layouts["设置"]
+        layout.addWidget(self.field("game_version", "游戏版本", "FANZA（R18）", tuple(EDITION_LABELS)))
+        layout.addWidget(label("切换后点击「打开游戏」进入对应版本。已有标签页会保留，任务只操作所选版本。", "muted"))
         layout.addWidget(self.field("profile", "专用浏览器数据目录", ".local/browser-profile", browse="directory"))
         layout.addWidget(self.field("browser", "浏览器", "chrome", ("chrome", "chromium")))
         layout.addWidget(self.field("failure_enabled", "暂停时保存截图", "开启", ("开启", "关闭")))
@@ -941,7 +945,7 @@ class AssistantApp(QMainWindow):
         layout.addWidget(label("语音续播与标签页静音", "section"))
         layout.addWidget(label("打开游戏时自动加载扩展，在游戏右下角或扩展弹窗控制。首次在专用窗口登录，以后复用登录状态。", "muted"))
         row = QHBoxLayout()
-        row.addWidget(button("扩展说明", lambda: self.open_path(str(ROOT / "extension/README.md"))))
+        row.addWidget(button("扩展说明", lambda: self.open_path(str(RESOURCES / "extension/README.md"))))
         row.addWidget(button("关闭助手浏览器", self.stop_browser))
         row.addStretch()
         layout.addLayout(row)
@@ -1107,6 +1111,7 @@ class AssistantApp(QMainWindow):
             signal.connect(self.mark_changed)
         self.fields["profile"].textChanged.connect(self.browser_settings_changed)
         self.fields["browser"].currentTextChanged.connect(self.browser_settings_changed)
+        self.fields["game_version"].currentTextChanged.connect(self.browser_settings_changed)
         for picker in self.orders.values():
             picker.listbox.itemSelectionChanged.connect(self.mark_changed)
             picker.listbox.model().rowsInserted.connect(self.mark_changed)
@@ -1412,11 +1417,12 @@ class AssistantApp(QMainWindow):
     def common_args(self):
         if not self.get("profile"):
             raise ValueError("请选择专用浏览器数据目录")
-        current_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
+        current_profile = str(Path(self.get("profile")).resolve()), self.get("browser"), self.get("game_version")
         if self.host_ready and self.host_profile != current_profile:
             self.host_ready = False
             self.host_profile = None
-        return ["--profile", self.get("profile"), "--browser", self.get("browser")]
+        return ["--profile", self.get("profile"), "--browser", self.get("browser"),
+                "--game-version", EDITION_LABELS[self.get("game_version")]]
 
     def command(self, task, *, resume_maze=False):
         args = [task]
@@ -1483,7 +1489,7 @@ class AssistantApp(QMainWindow):
                 self.pending = None
                 return
             self.host = Worker(["browser", *common], self.queue, "browser")
-            self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
+            self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser"), self.get("game_version")
             self.host_ready = False
             self.set_connection_status("浏览器启动中")
         except (ValueError, OSError) as exc:
@@ -1516,7 +1522,7 @@ class AssistantApp(QMainWindow):
     def inspect_background(self):
         if self.closing or not self.get("profile"):
             return
-        current = str(Path(self.get("profile")).resolve()), self.get("browser")
+        current = str(Path(self.get("profile")).resolve()), self.get("browser"), self.get("game_version")
         if self.monitor:
             if self.monitor_profile != current and not getattr(self.monitor, "stopping", False):
                 self.monitor.send("cancel")
@@ -1524,7 +1530,7 @@ class AssistantApp(QMainWindow):
             return
         try:
             self.monitor_profile = current
-            self.monitor = Worker(["monitor", self.get("profile")], self.queue, "monitor")
+            self.monitor = Worker(["monitor", self.get("profile"), EDITION_LABELS[self.get("game_version")]], self.queue, "monitor")
         except OSError:
             self.set_connection_status("状态检查暂不可用")
 
@@ -1535,7 +1541,7 @@ class AssistantApp(QMainWindow):
 
     def update_browser_status(self, ready):
         self.host_ready = True
-        self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser")
+        self.host_profile = str(Path(self.get("profile")).resolve()), self.get("browser"), self.get("game_version")
         self.set_connection_status("游戏已连接" if ready else "浏览器已连接 · 等待游戏",
                                    "connected" if ready else "disconnected")
 
@@ -1670,7 +1676,7 @@ class AssistantApp(QMainWindow):
                 if worker.role == "monitor":
                     if worker is not self.monitor:
                         continue
-                    current = str(Path(self.get("profile")).resolve()), self.get("browser")
+                    current = str(Path(self.get("profile")).resolve()), self.get("browser"), self.get("game_version")
                     if self.monitor_profile == current:
                         if kind == "browser_status":
                             self.update_browser_status(event["ready"])
@@ -1801,7 +1807,7 @@ def main():
         from ctypes import windll
         windll.shell32.SetCurrentProcessExplicitAppUserModelID("MuvLuv.GirlsGarden.WebAssistant")
     application = QApplication(sys.argv)
-    application.setWindowIcon(QIcon(str(ROOT / "muvluv_assistant/assets/gui/meru.ico")))
+    application.setWindowIcon(QIcon(str(RESOURCES / "muvluv_assistant/assets/gui/meru.ico")))
     application.setStyle("Fusion")
     application.setStyleSheet(STYLES)
     window = AssistantApp()
