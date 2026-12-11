@@ -16,6 +16,7 @@ from .runtime_log import timestamp_lines
 from .process_owner import ProcessOwner
 from .maze import maze_manifests
 from .shop import SHOP_TYPES
+from .routes import DEFAULT_ROUTE_PRIORITY
 from .workspace_art import SceneArt, SceneHeader
 
 from PySide6.QtCore import Qt, QEvent, QTimer, QRect, Signal, QSize
@@ -36,7 +37,8 @@ GLOBAL_FIELDS = {"profile", "browser", "failure_enabled", "failure_dir"}
 MATERIALS = ("aggressive", "smart", "shy", "cute", "comical", "clever")
 TYPES = ("all", "aggressive", "smart", "shy", "cute")
 LABELS = {"all": "全属性", "aggressive": "Aggressive", "smart": "Smart", "shy": "Shy",
-          "cute": "Cute", "comical": "Comical", "clever": "Clever", "physical": "物理", "energy": "能量", "agile": "敏捷"}
+          "cute": "Cute", "comical": "Comical", "clever": "Clever", "physical": "物理", "energy": "能量", "agile": "敏捷",
+          "event": "事件", "rest": "休息", "battle": "普通战斗", "risky": "高危战斗"}
 
 STYLES = """
 QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #202b3c; background: white; }
@@ -330,9 +332,10 @@ class AreaChoice(QComboBox):
 
 
 class OrderedOptions(QWidget):
-    def __init__(self, values, selected, icon_group="badges"):
+    def __init__(self, values, selected, icon_group="badges", *, order_only=False):
         super().__init__()
         self.values = tuple(values)
+        self.order_only = order_only
         self.icon_dir = ROOT / "muvluv_assistant/assets/gui/attributes" / icon_group
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -347,8 +350,9 @@ class OrderedOptions(QWidget):
         actions.setSpacing(8)
         actions.addWidget(button("上移", lambda: self.move(-1)))
         actions.addWidget(button("下移", lambda: self.move(1)))
-        actions.addWidget(button("全选", self.listbox.selectAll))
-        actions.addWidget(button("清空", self.listbox.clearSelection))
+        if not order_only:
+            actions.addWidget(button("全选", self.listbox.selectAll))
+            actions.addWidget(button("清空", self.listbox.clearSelection))
         layout.addLayout(actions)
         self.listbox.itemSelectionChanged.connect(self.update_ranks)
         self.restore({"order": values, "selected": selected})
@@ -369,13 +373,16 @@ class OrderedOptions(QWidget):
             item.setIcon(icon)
             item.setData(Qt.ItemDataRole.UserRole, value)
             item.setSelected(value in state.get("selected", []))
+        self.update_ranks()
 
     def update_ranks(self):
         rank = 0
         for index in range(self.listbox.count()):
             item = self.listbox.item(index)
             name = LABELS[item.data(Qt.ItemDataRole.UserRole)]
-            if item.isSelected():
+            if self.order_only:
+                name = f"{index + 1}  {name}"
+            elif item.isSelected():
                 rank += 1
                 name = f"✓ {rank}  {name}"
             item.setText(name)
@@ -714,6 +721,12 @@ class AssistantApp(QMainWindow):
         maze.addWidget(label("先在助手浏览器打开进行中的迷宫，再点击继续。当前这一轮计入周回次数。", "muted"))
         tabs = QTabWidget()
         maze.addWidget(tabs)
+        route = QWidget()
+        route_layout = column(route, 20)
+        tabs.addTab(route, "路线优先级")
+        route_layout.addWidget(label("从上到下依次优先。选中类型后点上移或下移，排序保存到当前方案。", "muted"))
+        self.orders["route_priority"] = OrderedOptions(DEFAULT_ROUTE_PRIORITY, (), order_only=True)
+        route_layout.addWidget(self.orders["route_priority"])
         shop = QWidget()
         advanced = column(shop, 20)
         tabs.addTab(shop, "结算采购")
@@ -1295,6 +1308,7 @@ class AssistantApp(QMainWindow):
             if number < 1:
                 raise ValueError("周回次数必须大于零")
             args += ["--rounds", str(number)]
+            args += ["--route-priority", *self.orders["route_priority"].snapshot()["order"]]
             mode = "接管当前探索" if resume_maze else self.get("mode")
             if mode != "手动准备":
                 args += ["--auto-enter" if mode == "自动进入" else "--resume"]

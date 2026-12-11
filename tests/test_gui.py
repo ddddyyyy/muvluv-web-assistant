@@ -200,6 +200,18 @@ class GuiTests(unittest.TestCase):
         start = args.index("--artifact-priority") + 1
         self.assertEqual(args[start:start + 2], ["energy", "physical"])
 
+    def test_route_priority_saves_full_order_independent_of_selection(self):
+        order = ["event", "battle", "rest", "risky"]
+        picker = self.app.orders["route_priority"]
+        picker.restore({"order": order, "selected": ["rest"]})
+        self.assertTrue(self.app.save())
+        picker.restore({"order": ["rest", "event", "battle", "risky"], "selected": []})
+        self.app.load()
+        self.assertEqual(picker.snapshot()["order"], order)
+        args = self.app.command("maze")
+        start = args.index("--route-priority") + 1
+        self.assertEqual(args[start:start + 4], order)
+
     def test_configuration_roundtrip_and_training_order(self):
         picker = self.app.orders["training"]
         picker.restore({"order": ["smart", "all", "cute"], "selected": ["smart", "cute"]})

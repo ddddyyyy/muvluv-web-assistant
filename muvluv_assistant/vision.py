@@ -10,7 +10,7 @@ import numpy as np
 
 from .maze import Kind, Observation, Scene
 from .notices import NoticeVision
-from .routes import RestRoute
+from .routes import RestRoute, DEFAULT_ROUTE_PRIORITY
 from .shop import DAILY_MATERIALS, ShopPage, ShopProfile, Slot, Tab
 
 WIDTH, HEIGHT = 1280, 720
@@ -86,7 +86,7 @@ class Vision:
     ):
         self.templates = templates
         self.notices = NoticeVision()
-        self.rest_route = RestRoute()
+        self.rest_route = RestRoute(DEFAULT_ROUTE_PRIORITY)
         self.scenes = scenes
         self.finish_shop = finish_shop
         self.shop_profile = shop_profile
@@ -283,7 +283,7 @@ class Vision:
             scene = scenes[0]
         if scene.name == "route-confirm-default":
             if point := self.rest_route.choose(frame):
-                return Observation(Scene("route-rest-priority", Kind.POPUP, ()), point)
+                return Observation(Scene("route-priority-choice", Kind.POPUP, ()), point)
         if scene.kind is Kind.SHOP:
             return Observation(scene, shop_matches=matches)
         point = matches.get(scene.click) if scene.click else None

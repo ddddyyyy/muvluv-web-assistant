@@ -23,5 +23,18 @@ class RestRouteTests(unittest.TestCase):
         frame[313:337, 415:512] = badge
         self.assertIsNone(route.choose(frame))
 
+    def test_order_distinguishes_normal_and_risky_battles(self):
+        frame = self.frame("rest-available")
+        self.assertEqual(RestRoute(("battle", "rest", "risky", "event")).choose(frame), (459, 483))
+        self.assertIsNone(RestRoute(("risky", "battle", "rest", "event")).choose(frame))
+        with self.assertRaises(ValueError):
+            RestRoute(("battle", "battle"))
+
+    def test_event_priority_and_selected_card_confirmation(self):
+        frame = self.frame("rest-future")
+        # A real EVENT label from the adjacent selectable card.
+        self.assertEqual(RestRoute(("event", "battle", "risky", "rest")).choose(frame), (450, 322))
+        self.assertIsNone(RestRoute(("risky", "event", "battle", "rest")).choose(frame))
+
     def test_future_rest_does_not_override_default_route(self):
         self.assertIsNone(RestRoute().choose(self.frame("rest-future")))

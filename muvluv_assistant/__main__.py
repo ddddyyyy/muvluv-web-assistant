@@ -21,6 +21,7 @@ from .browser import (
 )
 from .maze import Kind, MazeRun, MAZE_TEMPLATES, maze_manifests
 from .shop import DAILY_MATERIALS, SHOP_TYPES
+from .routes import ROUTE_TYPES, DEFAULT_ROUTE_PRIORITY
 from .training import DEFAULT_TEMPLATES, TRAINING_TYPES, TrainingRun, TrainingVision
 from .vision import HEIGHT, WIDTH, Vision
 from .progress import DEFAULT_PROGRESS_TEMPLATES, ProgressVision, run_progress
@@ -50,6 +51,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     maze.add_argument("--floor", help="expected starting area for automatic entry or takeover")
     maze.add_argument("--daily-i-priority", nargs="+", choices=DAILY_MATERIALS, help="Report I purchase order")
     maze.add_argument("--daily-ii-priority", nargs="+", choices=DAILY_MATERIALS, help="Report II purchase order")
+    maze.add_argument("--route-priority", nargs="+", choices=ROUTE_TYPES, default=DEFAULT_ROUTE_PRIORITY,
+                      help="maze route order, unspecified types follow in default order")
     maze.add_argument("--equipment-priority", nargs="+", choices=SHOP_TYPES, help="equipment tab priority")
     maze.add_argument("--artifact-priority", nargs="+", choices=SHOP_TYPES, help="artifact tab priority")
     training = commands.add_parser("training", help="advance each selected Battle Simulate category until defeated or unavailable")
@@ -465,6 +468,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.floor and not (args.auto_enter or args.resume):
             raise ValueError("--floor is used with --auto-enter or --resume")
         profiles = load_maze_profiles(args.templates)
+        if len(set(args.route_priority)) != len(args.route_priority):
+            raise ValueError("route priority types must be unique")
+        route_order = tuple(args.route_priority) + tuple(
+            kind for kind in DEFAULT_ROUTE_PRIORITY if kind not in args.route_priority
+        )
+        for profile in profiles:
+            profile.rest_route.set_priorities(route_order)
         priorities = {
             key: order for key, order in (("skill_i", args.daily_i_priority), ("skill_ii", args.daily_ii_priority))
             if order is not None
