@@ -71,3 +71,5 @@ git push origin main v2026.12.20
 此项目尚未指定整库源代码许可证，公开可见不等于授予任意再分发权限；游戏素材与上游文件另见 credits.md。发布前应由维护者决定代码许可证。
 
 本次本地验收：154 项 Python 测试运行完成（9 项依环境跳过），9 项扩展测试通过，Shell 语法与 README 相对链接检查通过。Windows 原生包通过实际 GUI 资源加载、Playwright 驱动和 worker 启动门/UTF-8 消息验收，归档检查未发现开发环境、浏览器用户目录或诊断数据。GitHub 两平台验收以对应 Actions 运行记录为准。
+
+GitHub 原生验收已完成：[Checks](https://github.com/ddddyyyy/muvluv-web-assistant/actions/runs/48795269341) 与 [Release 手动构建](https://github.com/ddddyyyy/muvluv-web-assistant/actions/runs/48795290807) 均成功，代码提交 adc0aa9。Windows 运行 154 项 Python 测试（跳过 9 项），Linux 运行 154 项（跳过 10 项）；两个平台扩展 9 项均通过。两个原生包都通过资源、GUI、worker UTF-8 协议与 Playwright 驱动验收，Actions artifacts 提供压缩包与 SHA-256 校验文件。本次未创建版本标签或正式 Release。仓库可见性已核实为 public。
