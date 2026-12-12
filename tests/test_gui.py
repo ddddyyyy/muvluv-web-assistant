@@ -341,20 +341,25 @@ class GuiTests(unittest.TestCase):
 
     def test_area_choices_follow_manifest_and_manual_mode(self):
         manifest = Path(self.directory) / "maze.toml"
-        manifest.write_text('[[scenes]]\nkind="ready"\nfloor="A2"\n', encoding="utf-8")
+        manifest.write_text('[[scenes]]\nkind="ready"\nfloor="42"\n', encoding="utf-8")
         self.app.set_field("maze_templates", str(manifest))
         area = self.app.fields["floor"]
         self.app.set_field("floor", "old")
         area.showPopup()
         area.hidePopup()
-        self.assertEqual([area.itemText(i) for i in range(area.count())], ["", "A2", "old"])
+        self.assertEqual([area.itemText(i) for i in range(area.count())], ["", "42", "old"])
         self.assertEqual(self.app.get("floor"), "old")
-        self.app.set_field("floor", "A2")
+        self.app.set_field("floor", "42")
         self.app.set_field("mode", "手动准备")
-        self.assertFalse(area.isEnabled())
-        self.assertNotIn("--floor", self.app.command("maze"))
+        self.assertTrue(area.isEnabled())
+        self.assertIn("--floor", self.app.command("maze"))
         args = self.app.command("maze", resume_maze=True)
-        self.assertEqual(args[args.index("--floor") + 1], "A2")
+        self.assertEqual(args[args.index("--floor") + 1], "42")
+        self.app.set_field("floor", "")
+        self.assertNotIn("--floor", self.app.command("maze"))
+        self.app.set_field("floor", "-2")
+        with self.assertRaises(ValueError):
+            self.app.command("maze")
 
     def test_direct_report_selection_feedback_and_save(self):
         self.assertNotIn("daily_ii_mode", self.app.fields)

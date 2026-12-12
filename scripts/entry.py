@@ -38,6 +38,13 @@ def main():
         TrainingVision.load(assets / 'training/manifest.toml')
         assert NoticeVision(assets / 'notices').templates
         assert (RESOURCES / 'extension/manifest.json').is_file()
+        from muvluv_assistant.floors import FloorReader
+        import cv2
+        import numpy as np
+        reference = cv2.imdecode(np.frombuffer((RESOURCES / 'muvluv_assistant/assets/floors/reference_040.png').read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+        frame = np.full((720, 1280, 3), 255, np.uint8)
+        frame[215:304,885:1172] = reference
+        assert FloorReader().read(frame) == 40
         app = QApplication([])
         with TemporaryDirectory() as temp, patch('muvluv_assistant.gui.CONFIG', Path(temp) / 'gui.json'):
             window = AssistantApp(auto_inspect=False)

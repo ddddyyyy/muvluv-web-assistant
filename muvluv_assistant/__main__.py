@@ -28,6 +28,7 @@ from .training import DEFAULT_TEMPLATES, TRAINING_TYPES, TrainingRun, TrainingVi
 from .vision import HEIGHT, WIDTH, Vision
 from .progress import DEFAULT_PROGRESS_TEMPLATES, ProgressVision, run_progress
 from .diagnostics import task_diagnostics
+from .floors import FloorSelection, FloorReader, floor_number
 
 
 def positive_int(value: str) -> int:
@@ -51,7 +52,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     start_mode = maze.add_mutually_exclusive_group()
     start_mode.add_argument("--auto-enter", action="store_true", help="open the maze through the in-game menus")
     start_mode.add_argument("--resume", action="store_true", help="continue the active maze attempt without restarting it")
-    maze.add_argument("--floor", help="expected starting area for automatic entry or takeover")
+    maze.add_argument("--floor", help="select this maze area before starting; omit to keep the current area")
     maze.add_argument("--daily-i-priority", nargs="+", choices=DAILY_MATERIALS, help="Report I purchase order")
     maze.add_argument("--daily-ii-priority", nargs="+", choices=DAILY_MATERIALS, help="Report II purchase order")
     maze.add_argument("--route-priority", nargs="+", choices=ROUTE_TYPES, default=DEFAULT_ROUTE_PRIORITY,
@@ -124,7 +125,7 @@ def start_profiles(profiles: list[Vision], floor: str | None) -> list[tuple[Visi
         (profile, area)
         for profile in profiles
         for area in dict.fromkeys(scene.floor for scene in profile.scenes if scene.kind is Kind.READY)
-        if floor is None or area == floor
+        if floor is None or area is None or area == floor or (area.isdecimal() and floor.isdecimal() and int(area) == int(floor))
     ]
     if not choices:
         raise ValueError("no installed maze configuration matches the requested area")
@@ -162,12 +163,48 @@ def _click_maze_frame(browser: GameBrowser, frame: Frame, point: tuple[float, fl
     return True
 
 
+def select_maze_floor(browser, vision, target, reader=None):
+    selector = FloorSelection(target, reader)
+    deadline = monotonic() + 45
+    budget_set = False
+    last = None
+    progress_deadline = monotonic() + 15
+    while monotonic() < deadline:
+        frame, paused = _capture_maze_frame(browser)
+        deadline += paused
+        observation = vision.observe(frame.image)
+        if observation.scene and observation.scene.kind is Kind.POPUP and observation.point:
+            _click_maze_frame(browser, frame, observation.point)
+            continue
+        action, point, current = selector.observe(frame.image, observation.scene, monotonic())
+        if isinstance(current, int) and not budget_set:
+            deadline = monotonic() + 30 + abs(current - selector.target) * 6
+            budget_set = True
+        if current is not None and current != last:
+            progress_deadline = monotonic() + 15
+        elif monotonic() >= progress_deadline:
+            raise CanvasUnavailable(f'maze area selection made no progress; target {target}, last area {last}')
+        last = current
+        if action == 'done':
+            print(f'Maze area confirmed: {current}', flush=True)
+            return
+        if action == 'click':
+            if _click_maze_frame(browser, frame, point):
+                print(f'Select maze area: {current} -> {selector.target}', flush=True)
+            selector.previous = None
+        browser.page.wait_for_timeout(400)
+    raise CanvasUnavailable(f'could not select maze area {target}; last verified area: {last}')
+
+
 def run_maze(
     browser: GameBrowser, vision: Vision | list[Vision], rounds: int, failure_image: Path | None,
     *, auto_enter: bool = False, resume: bool = False, floor: str | None = None,
 ) -> int:
     """Run the maze for *rounds* rounds using recognised scene actions."""
     profiles = vision if isinstance(vision, list) else [vision]
+    if floor is not None:
+        floor_number(floor)
+    floor_reader = FloorReader() if floor is not None else None
     choices = start_profiles(profiles, floor)
     if resume and len(choices) != 1:
         raise ValueError("mid-run takeover needs --floor when several areas are installed")
@@ -180,6 +217,7 @@ def run_maze(
         pending = None
         expected = set()
         detail = ""
+        floor_checked = floor is None
         while monotonic() < startup_deadline:
             try:
                 last_frame, pause_duration = _capture_maze_frame(browser)
@@ -226,6 +264,12 @@ def run_maze(
                     raise CanvasUnavailable(f"unexpected navigation: {pending[0]} -> {scene.name}")
                 if resume and scene.kind in (Kind.STEP, Kind.VICTORY, Kind.DEFEAT):
                     break
+                if not resume and not floor_checked and scene.kind in (Kind.ENTRY, Kind.READY):
+                    select_maze_floor(browser, selected, floor, floor_reader)
+                    floor_checked = True
+                    pending, previous = None, None
+                    startup_deadline = monotonic() + 45
+                    continue
                 if not resume and scene.kind is Kind.READY:
                     break
                 if scene.kind is Kind.POPUP and observation.point is not None:
@@ -470,8 +514,8 @@ def main(argv: list[str] | None = None) -> int:
             return open_browser(args, TrainingVision.load(args.templates))
         if args.command == "progress":
             return open_browser(args, ProgressVision(args.templates))
-        if args.floor and not (args.auto_enter or args.resume):
-            raise ValueError("--floor is used with --auto-enter or --resume")
+        if args.floor:
+            floor_number(args.floor)
         profiles = load_maze_profiles(args.templates)
         if len(set(args.route_priority)) != len(args.route_priority):
             raise ValueError("route priority types must be unique")

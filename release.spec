@@ -1,7 +1,7 @@
 import sys
 # Build with python -m PyInstaller release.spec
 from pathlib import Path
-from PyInstaller.utils.hooks import copy_metadata
+from PyInstaller.utils.hooks import copy_metadata, collect_data_files
 
 root = Path(SPECPATH)
 # Allowlist extension runtime assets; never package its .git, diagnostics or tests.
@@ -14,8 +14,10 @@ for path in extension.rglob('*'):
         files.append((str(path), str(Path('extension') / rel.parent)))
 for package in ('playwright', 'numpy', 'opencv-python-headless', 'psutil', 'PySide6-Essentials'):
     files += copy_metadata(package)
+files += collect_data_files('rapidocr')
+files += copy_metadata('rapidocr') + copy_metadata('onnxruntime')
 a = Analysis([str(root / 'scripts/entry.py')], pathex=[str(root)], datas=files,
-             hiddenimports=['unittest.mock'], excludes=['tkinter', 'matplotlib', 'IPython'])
+             hiddenimports=['unittest.mock', 'rapidocr.inference_engine.onnxruntime', 'onnxruntime'], excludes=['tkinter', 'matplotlib', 'IPython'])
 pyz = PYZ(a.pure)
 cli = EXE(pyz, a.scripts, [], exclude_binaries=True, name='muvluv-assistant', console=True,
           icon=str(root / 'muvluv_assistant/assets/gui/meru.ico'))

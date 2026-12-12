@@ -683,7 +683,7 @@ class AssistantApp(QMainWindow):
         self.form_layout = column(form, 24, 16)
         self.banner = SceneHeader(self.art)
         self.heading = self.banner.title
-        self.subtitle = label("使用游戏当前区域和阵容", "muted")
+        self.subtitle = label("层数留空使用当前区域，填写后自动切换；沿用当前阵容", "muted")
         self.form_layout.addWidget(self.banner)
         self.form_layout.addWidget(self.subtitle)
         self.stack = QWidget()
@@ -837,6 +837,8 @@ class AssistantApp(QMainWindow):
         row.setSpacing(12)
         row.addWidget(self.field("rounds", "周回次数", "2"), 1)
         row.addWidget(self.field("mode", "启动方式", "自动进入", ("自动进入", "手动准备")), 1)
+        row.addWidget(self.field("floor", "迷宫层数（可选）"), 1)
+        self.fields["floor"].lineEdit().setPlaceholderText("留空使用当前层")
         maze.addLayout(row)
         self.resume_maze_button = button("继续迷宫探索", self.resume_maze)
         maze.addWidget(self.resume_maze_button)
@@ -884,10 +886,6 @@ class AssistantApp(QMainWindow):
         options = QWidget()
         tabs.addTab(options, "高级设置")
         advanced = column(options, 20)
-        advanced.addWidget(self.field("floor", "限定迷宫区域（可选）"))
-        advanced.addWidget(label("从已安装模板选择区域，也可输入编号。留空沿用当前区域；手动准备时跳过核对。", "muted"))
-        self.fields["mode"].currentTextChanged.connect(
-            lambda mode: self.fields["floor"].setEnabled(mode != "手动准备"))
         advanced.addWidget(self.field("maze_templates", "画面识别模板清单（留空自动发现）", browse="file"))
         training = self.page_layouts["模拟训练"]
         training.addWidget(label("选择属性并调整执行顺序。按 Ctrl 可多选或取消选择。", "muted"))
@@ -1001,7 +999,7 @@ class AssistantApp(QMainWindow):
                    "运行": ("OPERATION", "training")}
         self.banner.set_page(name, *artwork[name])
         self.banner.set_context(self.scheme_name if name not in ("运行", "设置") else name)
-        descriptions = {"迷宫周回": "使用游戏当前区域和阵容", "模拟训练": "按选定顺序挑战各属性项目",
+        descriptions = {"迷宫周回": "层数留空使用当前区域，填写后自动切换；沿用当前阵容", "模拟训练": "按选定顺序挑战各属性项目",
                         "通用推图": "推进当前主线或活动", "诊断工具": "采集画布、裁剪模板与检查识别",
                         "设置": "浏览器、诊断与扩展", "方案信息": "每个方案保存各功能的详细设置",
                         "运行": "任务状态、操作提示与实时日志"}
@@ -1437,8 +1435,9 @@ class AssistantApp(QMainWindow):
             mode = "接管当前探索" if resume_maze else self.get("mode")
             if mode != "手动准备":
                 args += ["--auto-enter" if mode == "自动进入" else "--resume"]
-            if self.get("floor") and mode != "手动准备":
-                args += ["--floor", self.get("floor")]
+            if self.get("floor"):
+                from .floors import floor_number
+                args += ["--floor", str(floor_number(self.get("floor")))]
             for report in ("i", "ii"):
                 values = self.orders[f"daily_{report}"].snapshot()["selected"]
                 if not values:
