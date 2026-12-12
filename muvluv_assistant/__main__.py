@@ -251,6 +251,11 @@ def run_maze(
             if stable and scene:
                 if scene.floor is not None and scene.floor != area:
                     raise CanvasUnavailable(f"expected area {area}, found {scene.floor}")
+                if scene.kind is Kind.SHOP and selected.shop_profile is not None:
+                    # Reopening the maze may restore an unfinished settlement.
+                    # Drain it before counting any newly requested attempts.
+                    print("Resume unfinished settlement shop before maze rounds", flush=True)
+                    break
                 if (
                     pending is not None and key != pending and scene.kind not in (Kind.POPUP, Kind.WAIT)
                     and scene.name not in expected
@@ -300,7 +305,9 @@ def run_maze(
         run = MazeRun(rounds, finish_shop=selected.finish_shop, shop_profile=selected.shop_profile,
                       scenes=tuple(selected.scenes))
         run.floor = area
-        if resume:
+        if scene.kind is Kind.SHOP:
+            run.phase = Kind.RETURN
+        elif resume:
             run.phase = Kind.STEP
         paused_duration = 0.0
         while True:
