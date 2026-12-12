@@ -137,10 +137,23 @@ click = "assist_first"
 [[screens]]
 name = "support_wait"
 require = ["assist_formation", "assist_decide", "assist_team", "assist_empty"]
-exclude = ["assist_first"]
+exclude = ["assist_first", "assist_first_alternate"]
 
 [[screens]]
 name = "support_confirm"
 require = ["assist_formation", "assist_decide", "assist_team"]
 exclude = ["assist_empty"]
 click = "assist_decide"
+
+
+[templates.assist_first_alternate]
+file = "assist_first_alternate.png"
+region = [681, 211, 70, 62]
+threshold = 0.8
+min_light = 110
+
+[[screens]]
+name = "support_choose"
+require = ["assist_formation", "assist_decide", "assist_team", "assist_empty", "assist_first_alternate"]
+exclude = ["assist_first"]
+click = "assist_first_alternate"
