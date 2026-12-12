@@ -48,6 +48,7 @@ class ShopProfile:
     pages: tuple[ShopPage, ...]
     zero: str
     done: str
+    maximize_multiplier: bool = False
 
     def with_page_priorities(self, priorities: dict[str, list[str]]) -> "ShopProfile":
         pages = list(self.pages)
@@ -102,10 +103,31 @@ class ShopSweep:
         self.tab_retries = 0
         self.next_click = 0.0
         self.unmarked_since: float | None = None
+        self.multiplier_clicks = 0
+        self.multiplier_max_seen = False
 
     def observe(self, matches: Matches, now: float) -> ShopAction:
         if matches[self.profile.zero] is not None:
             return self._confirm(ShopAction("finish", "ore cleared", matches[self.profile.done]), now)
+        if self.profile.maximize_multiplier:
+            if matches.get("shop_multiplier_max") is not None:
+                if not self.multiplier_max_seen:
+                    self.multiplier_max_seen = True
+                    self.last_action = None
+                    return ShopAction("wait", "confirm shop multiplier MAX")
+                self.multiplier_clicks = 0
+            else:
+                self.multiplier_max_seen = False
+                if self.multiplier_clicks >= 8:
+                    if now < self.next_click:
+                        return ShopAction("wait", "waiting for shop multiplier MAX")
+                    return ShopAction("stop", "shop multiplier did not reach MAX")
+                point = matches.get("shop_multiplier_toggle")
+                action = self._confirm(ShopAction("multiplier", "set shop multiplier MAX", point), now)
+                if action.kind == "multiplier":
+                    self.multiplier_clicks += 1
+                    self.next_click = now + 1.5
+                return action
         if self.selected_by is not None:
             tab = self.selected_by
             if tab.locked and matches[tab.locked] is not None:
@@ -194,7 +216,7 @@ class ShopSweep:
             return action
         stable = self.last_action == action
         previous = self.last_action
-        if action.kind == "tab" and previous and previous.kind == "tab" and previous.name == action.name:
+        if action.kind in ("tab", "multiplier") and previous and previous.kind == action.kind and previous.name == action.name:
             # Screenshot normalization can move the same button center by a pixel.
             stable = (
                 previous.point is not None and action.point is not None

@@ -1,6 +1,6 @@
 """Load local game templates and recognize complete maze scenes."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import math
 import tomllib
@@ -137,6 +137,12 @@ class Vision:
                     "threshold": 0.9,
                 },
             }))
+        if "shop" in data:
+            templates.update(load_templates(Path(__file__).with_name("assets") / "shop", {
+                "shop_multiplier_max": {"file": "multiplier_max.png", "region": [1138, 104, 88, 53], "threshold": .88, "min_light": 115},
+                "shop_multiplier_toggle": {"file": "multiplier_toggle.png", "region": [1218, 102, 57, 57], "threshold": .88, "min_light": 120},
+                "shop_multiplier_toggle_alternate": {"file": "multiplier_toggle_alternate.png", "region": [1218, 102, 57, 57], "threshold": .88, "min_light": 120},
+            }))
         scenes = []
         for spec in data["scenes"]:
             continuation = (
@@ -215,7 +221,7 @@ class Vision:
         page_priorities = spec.get("page_priority", {})
         if not isinstance(page_priorities, dict):
             raise ValueError("shop.page_priority must be a table")
-        return (ShopProfile(tuple(pages), spec["zero"], spec["done"])
+        return (ShopProfile(tuple(pages), spec["zero"], spec["done"], maximize_multiplier="shop_multiplier_max" in templates)
                 .with_daily_priorities(priorities).with_page_priorities(page_priorities))
 
     @staticmethod
@@ -278,6 +284,15 @@ class Vision:
             return Observation(Scene("common-notice", Kind.POPUP, ()), point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
+        if "shop_multiplier_toggle" in matches and matches["shop_multiplier_toggle"] is None:
+            matches["shop_multiplier_toggle"] = matches.get("shop_multiplier_toggle_alternate")
+        if "shop_multiplier_max" in matches and matches["shop_multiplier_max"] is None:
+            marker = self.templates["shop_multiplier_max"]
+            for scale in (.85, 1.15, 1.3, 1.45):
+                scaled = replace(marker, image=cv2.resize(marker.image, None, fx=scale, fy=scale))
+                if point := scaled.match(gray):
+                    matches["shop_multiplier_max"] = point
+                    break
         if ("event_panel" in matches and matches["event_panel"] is None
                 and (matches.get("event_next") is not None or matches.get("event_option") is not None)):
             matches["event_panel"] = self._event_panel(frame)

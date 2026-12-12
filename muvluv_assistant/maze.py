@@ -207,7 +207,7 @@ class MazeRun:
         if action.kind == "finish":
             click = self._click(scene, now)
             return Decision(click.action, action.name, action.point)
-        if action.kind in ("tab", "buy"):
+        if action.kind in ("tab", "buy", "multiplier"):
             self.deadline = now + scene.timeout
             self.shop_wait = ""
             return Decision("click", action.name, action.point)

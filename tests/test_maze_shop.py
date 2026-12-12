@@ -30,6 +30,34 @@ def matches(*found):
 
 
 class ShopTests(unittest.TestCase):
+    def test_multiplier_max_blocks_purchase_until_confirmed_and_never_wraps(self):
+        sweep = ShopSweep(replace(PROFILE, maximize_multiplier=True))
+        frame = matches("daily-on", "reports-i-on", "reports-i-pink")
+        frame["shop_multiplier_toggle"] = (1240, 126)
+        self.assertEqual(sweep.observe(frame, 0).kind, "wait")
+        self.assertEqual(sweep.observe(frame, 1).kind, "multiplier")
+        self.assertEqual(sweep.observe(frame, 2).kind, "wait")
+        frame["shop_multiplier_max"] = (1180, 126)
+        self.assertEqual(sweep.observe(frame, 3).kind, "wait")
+        self.assertEqual(sweep.observe(frame, 4).kind, "wait")
+        self.assertEqual(sweep.observe(frame, 5).kind, "buy")
+        self.assertEqual(sweep.multiplier_clicks, 0)
+        # A later tab resets the multiplier; purchases must be blocked again.
+        frame["shop_multiplier_max"] = None
+        self.assertEqual(sweep.observe(frame, 7).kind, "wait")
+        self.assertEqual(sweep.observe(frame, 8).kind, "multiplier")
+
+    def test_multiplier_missing_or_unresponsive_never_buys(self):
+        sweep = ShopSweep(replace(PROFILE, maximize_multiplier=True))
+        frame = matches("daily-on", "reports-i-on", "reports-i-pink")
+        for now in range(4):
+            self.assertEqual(sweep.observe(frame, now).kind, "wait")
+        frame["shop_multiplier_toggle"] = (1240, 126)
+        actions = [sweep.observe(frame, now).kind for now in range(4, 25)]
+        self.assertEqual(actions.count("multiplier"), 8)
+        self.assertNotIn("buy", actions)
+        self.assertIn("stop", actions)
+
     def test_equipment_and_artifact_page_priority_preserves_other_categories(self):
         pages = tuple(page(name) for name in (
             "daily", "mining", "equipment_physical", "equipment_energy", "equipment_agile",
