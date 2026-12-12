@@ -126,8 +126,10 @@ bash setup.sh
 
 ## 使用文档
 
-[桌面界面](docs/desktop-ui.md) · [迷宫周回](docs/maze.md) · [模拟训练](docs/training.md) · [通用推图](docs/progress.md) · [诊断日志](docs/runtime-diagnostics.md) · [部署与发布](docs/release.md) · [架构设计](docs/design.md)
+[桌面界面](docs/desktop-ui.md) · [迷宫周回](docs/maze.md) · [模拟训练](docs/training.md) · [通用推图](docs/progress.md) · [诊断日志](docs/runtime-diagnostics.md) · [部署与发布](docs/release.md) · [架构设计](docs/design.md) · [贡献指南](https://github.com/ddddyyyy/muvluv-web-assistant/blob/main/CONTRIBUTING.md)
 
-## 致谢与素材
+## 代码与素材授权
+
+本仓库暂未为项目源代码指定统一的开源许可证。
 
 助手头像是参考桃園める设计的 Q 版形象，也用于窗口图标与项目封面。游戏截图、角色与 UI 素材的权利属于各自权利人；本项目是非官方工具。模板来源、第三方组件和授权说明见 [素材与第三方说明](docs/credits.md)。
