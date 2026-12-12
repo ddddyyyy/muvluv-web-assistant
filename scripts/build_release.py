@@ -29,7 +29,7 @@ def main():
     folder = ROOT / 'dist/muvluv-assistant'
     if not folder.is_dir():
         raise SystemExit('Missing native build in dist/muvluv-assistant')
-    for name in ['README.md', 'docs', 'open-gui.cmd', 'open-game.cmd', 'open-gui.sh', 'open-game.sh']:
+    for name in ['LICENSE', 'README.md', 'docs', 'open-gui.cmd', 'open-game.cmd', 'open-gui.sh', 'open-game.sh']:
         src, dst = ROOT / name, folder / name
         if src.is_dir():
             shutil.copytree(src, dst, dirs_exist_ok=True)

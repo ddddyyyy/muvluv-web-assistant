@@ -8,4 +8,4 @@
 - GUI 依赖 PySide6 / Qt，浏览器操作依赖 Playwright，图像识别依赖 NumPy / OpenCV，进程状态依赖 psutil，层数 OCR 依赖 RapidOCR / ONNX Runtime。它们的许可证与版权由相应项目维护，PyInstaller 生成包保留依赖自带的元数据与许可证资源。
 - 随包扩展来自独立的 [muvluv-story-voice-extension](https://github.com/ddddyyyy/muvluv-story-voice-extension) 子模块，版本与提交独立管理。
 
-本仓库尚未为整库源代码指定统一许可证，以上说明不构成对第三方素材的重新授权。
+本项目原创程序代码适用 [PolyForm Noncommercial License 1.0.0](../LICENSE)。分发时请保留 [README 中的声明](../README.md#代码与素材授权)。该许可不改变上述素材、依赖及独立扩展的授权条件。

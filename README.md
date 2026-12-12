@@ -130,6 +130,10 @@ bash setup.sh
 
 ## 代码与素材授权
 
-本仓库暂未为项目源代码指定统一的开源许可证。
+本项目原创程序代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)（`PolyForm-Noncommercial-1.0.0`）。允许个人非商业使用、学习和修改。商业用途请联系维护者另行取得授权。分发时请附上许可全文或其官方链接，并保留下列声明。
+
+Required Notice: Copyright 2026 ddddyyyy (https://github.com/ddddyyyy/muvluv-web-assistant)
+
+此许可不覆盖独立的语音扩展、第三方依赖、游戏素材及另有授权声明的文件。
 
 助手头像是参考桃園める设计的 Q 版形象，也用于窗口图标与项目封面。游戏截图、角色与 UI 素材的权利属于各自权利人；本项目是非官方工具。模板来源、第三方组件和授权说明见 [素材与第三方说明](docs/credits.md)。
