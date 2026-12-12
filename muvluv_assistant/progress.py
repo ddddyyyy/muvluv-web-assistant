@@ -121,7 +121,7 @@ class ProgressRun:
             "prepare": {"prepare", "battle", "victory"},
             "battle": {"battle", "victory"},
             "victory": {"quest", "prepare", "support_open", "battle", "victory"},
-            "support_open": {"support_open", "support_choose", "support_wait"},
+            "support_open": {"support_open", "support_choose", "support_confirm", "support_wait"},
             "support_choose": {"support_choose", "support_confirm", "support_wait"},
             "support_confirm": {"support_confirm", "prepare"},
         }

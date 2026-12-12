@@ -153,12 +153,19 @@ class ProgressTests(unittest.TestCase):
             self.assertEqual(self.stable(run, "victory", base + 16), ("click", "victory"))
         self.assertEqual(run.victories, 2)
 
+    def test_opened_support_can_be_confirmed_without_observing_card_click(self):
+        run = ProgressRun(0)
+        self.assertEqual(self.stable(run, "support_open", 1), ("click", "support_open"))
+        self.assertEqual(self.stable(run, "support_wait", 4, None), ("wait", ""))
+        self.assertEqual(self.stable(run, "support_confirm", 40), ("click", "support_confirm"))
+        self.assertEqual(self.stable(run, "prepare", 43), ("click", "prepare"))
+
     def test_no_candidate_or_unowned_formation_does_not_confirm_or_launch(self):
         run = ProgressRun(0)
         self.assertEqual(self.stable(run, "support_confirm", 1), ("wait", ""))
         self.assertEqual(self.stable(run, "support_open", 3), ("click", "support_open"))
         self.assertEqual(self.stable(run, "support_wait", 5, None), ("wait", ""))
-        self.assertEqual(self.stable(run, "support_confirm", 7), ("wait", ""))
+        self.assertEqual(self.stable(run, "support_wait", 7, None), ("wait", ""))
         self.assertEqual(self.stable(run, "prepare", 9), ("wait", ""))
         self.assertEqual(run.observe(ProgressScreen("support_wait"), run.deadline)[0], "stop")
 
