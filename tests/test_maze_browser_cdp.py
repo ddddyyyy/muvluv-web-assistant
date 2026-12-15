@@ -1,7 +1,7 @@
 import base64
 from types import SimpleNamespace
 import unittest
-from unittest.mock import ANY, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 import cv2
 import numpy as np
@@ -262,3 +262,29 @@ class BrowserCdpTests(unittest.TestCase):
             prompt.assert_called_once()
             run.assert_called_once_with(page, profiles, 1, None, auto_enter=True, resume=False, floor=None, unlock_relics=False, task_state=ANY)
             launch.return_value.__exit__.assert_called_once()
+
+
+class NativeClickCoordinateTests(unittest.TestCase):
+    def test_numpy_coordinates_are_native_floats_at_browser_boundary(self):
+        from muvluv_assistant.browser import Frame
+        try:
+            from playwright._impl._js_handle import serialize_argument
+        except ImportError:
+            from playwright._impl.js_handle import serialize_argument
+        page=SimpleNamespace(mouse=Mock())
+        game=GameBrowser(page)
+        owner=Mock()
+        owner.evaluate.return_value=1.
+        canvas=object()
+        frame=Frame(np.zeros((720,1280,3),np.uint8),canvas,(10,20,1280,720),1.)
+        targets=[]
+        def box(canvas,owner,target=None):
+            if target is not None:
+                serialize_argument(target)
+                self.assertTrue(all(type(value) is float for value in target))
+                targets.append(target)
+            return (10,20,1280,720)
+        with patch.object(game,"_canvas",return_value=(canvas,owner)),patch.object(game,"_box",side_effect=box):
+            game.click(frame,(np.float32(919.26385),np.float64(527.5)))
+        self.assertEqual(len(targets),1)
+        self.assertTrue(all(type(value) is float for value in page.mouse.click.call_args.args))

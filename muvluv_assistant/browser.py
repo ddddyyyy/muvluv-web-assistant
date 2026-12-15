@@ -350,7 +350,7 @@ class GameBrowser:
         canvas, owner = self._canvas()
         if frame.document != owner.evaluate("() => performance.timeOrigin"):
             raise CanvasUnavailable("game canvas reloaded after capture")
-        px, py = point
+        px, py = map(float, point)
         if not 0 <= px < WIDTH or not 0 <= py < HEIGHT:
             raise CanvasUnavailable("click point is outside the crop")
         left, top, width, height = frame.box

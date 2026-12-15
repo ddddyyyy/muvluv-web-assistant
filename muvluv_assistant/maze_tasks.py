@@ -152,5 +152,5 @@ def task_event_point(text, image):
         options = [b for t,s,b in lines if s>=.9 and choice==t.strip() and min(p[1] for p in b)>250]
         if len(options)==1:
             box=options[0]
-            return 585+sum(p[0] for p in box)/4, 40+sum(p[1] for p in box)/4
+            return float(585+sum(p[0] for p in box)/4), float(40+sum(p[1] for p in box)/4)
     return None

@@ -160,4 +160,7 @@ class MazeTaskTests(unittest.TestCase):
         text.read.return_value=SimpleNamespace(txts=["脱出","脱出準備を行う","探索を続ける"],
             scores=[.99]*3, boxes=[[[0,10],[30,10],[30,30],[0,30]],
                 [[0,320],[120,320],[120,350],[0,350]],[[0,430],[120,430],[120,460],[0,460]]])
-        self.assertEqual(task_event_point(text,np.zeros((720,1280,3),np.uint8)),(645.,485.))
+        text.read.return_value.boxes=np.asarray(text.read.return_value.boxes,dtype=np.float32)
+        point=task_event_point(text,np.zeros((720,1280,3),np.uint8))
+        self.assertEqual(point,(645.,485.))
+        self.assertTrue(all(type(value) is float for value in point))
