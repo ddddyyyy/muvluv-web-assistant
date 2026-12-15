@@ -254,7 +254,7 @@ def run_maze(
                 browser.page.wait_for_timeout(400)
                 continue
             seen = [(profile, area, overflow_observation(profile, profile.observe(last_frame.image, floor=area),
-                        last_frame.image, task_state)) for profile, area in choices]
+                        last_frame.image, task_state, allow_discard=unlock_relics)) for profile, area in choices]
             exact = [
                 item for item in seen
                 if item[2].scene and item[2].scene.kind in (Kind.ENTRY, Kind.READY, Kind.RETURN)
@@ -329,9 +329,15 @@ def run_maze(
             sleep(0.4)
         else:
             raise CanvasUnavailable(f"maze start timed out: {detail or 'waiting for the next supported screen'}")
-        run = MazeRun(rounds, finish_shop=selected.finish_shop, shop_profile=selected.shop_profile,
-                      scenes=tuple(selected.scenes), allow_overflow=task_state is not None,
-                      skip_shop=task_state.overflow if task_state is not None else False)
+        shop_profile = selected.shop_profile
+        if unlock_relics and shop_profile is not None:
+            pages = tuple(page for page in shop_profile.pages if any(tab.selected == "daily_on" for tab in page.tabs))
+            if not pages:
+                raise ValueError("任务模式需要 Daily 采购页配置")
+            shop_profile = replace(shop_profile, pages=pages, daily_only=True)
+        run = MazeRun(rounds, finish_shop=selected.finish_shop, shop_profile=shop_profile,
+                      scenes=tuple(selected.scenes),
+                      skip_shop=task_state.overflow if unlock_relics else False)
         run.floor = area
         if scene.kind is Kind.SHOP:
             run.phase = Kind.RETURN
@@ -344,7 +350,7 @@ def run_maze(
                 paused_duration += pause_duration
                 run.previous = None
             observation = overflow_observation(selected, selected.observe(last_frame.image, floor=run.floor),
-                                               last_frame.image, task_state)
+                                               last_frame.image, task_state, allow_discard=unlock_relics)
             check_notice(observation, last_frame.image)
             if (unlock_relics and task_state.done and observation.scene
                     and observation.scene.kind in (Kind.ENTRY, Kind.READY)):
@@ -371,6 +377,11 @@ def run_maze(
                 point = task_event_point(text, last_frame.image)
                 if point is not None:
                     observation = replace(observation, point=point)
+            if (unlock_relics and observation.scene and observation.scene.kind is Kind.SHOP
+                    and not task_state.overflow):
+                matches = dict(observation.shop_matches or {})
+                matches["task_daily_quota_empty"] = (0., 0.) if text.quota_empty(last_frame.image) is True else None
+                observation = replace(observation, shop_matches=matches)
             # A rejected click must not advance an encounter or shop purchase.
             next_run = deepcopy(run)
             decision = next_run.observe(observation, monotonic() - paused_duration)
@@ -388,7 +399,7 @@ def run_maze(
             if task_state is not None and run.overflow_detected:
                 if not task_state.overflow:
                     task_state.mark_overflow()
-                    print("当天采购已全部耗尽且矿石剩余，后续周回跳过购物")
+                    print("Daily 当天购买次数已用完，任务模式后续周回跳过购物")
                 run.overflow_detected = False
             if decision.action in ("done", "stop"):
                 print(
@@ -548,7 +559,7 @@ def open_browser(
         else:
             assert isinstance(vision, list)
             from .maze_tasks import MazeTaskState
-            state = MazeTaskState(args.profile / f"maze-tasks-{args.game_version}.json")
+            state = MazeTaskState(args.profile / f"maze-tasks-{args.game_version}.json") if args.unlock_relics else None
             result = run_maze(
                 game, vision, args.rounds, args.failure_image,
                 auto_enter=args.auto_enter, resume=args.resume, floor=args.floor,

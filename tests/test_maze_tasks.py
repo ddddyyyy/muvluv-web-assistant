@@ -9,7 +9,7 @@ import numpy as np
 
 from muvluv_assistant.maze import MazeRun, Kind, Observation, Scene
 from muvluv_assistant.maze_tasks import MazeTaskState, TARGETS, RelicTaskRoute, task_event_point
-from muvluv_assistant.shop import ShopProfile
+from muvluv_assistant.shop import ShopProfile, ShopPage, Slot, Tab, ShopSweep
 
 
 class MazeTaskTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class MazeTaskTests(unittest.TestCase):
             self.assertTrue(state.done)
             state.mark_overflow()
             self.assertTrue(MazeTaskState(path).overflow)
-            state.data["overflow_date"] = (date.today()-timedelta(days=1)).isoformat()
+            state.data["daily_sold_out_date"] = (date.today()-timedelta(days=1)).isoformat()
             state.save()
             restored = MazeTaskState(path)
             self.assertFalse(restored.overflow)
@@ -36,8 +36,8 @@ class MazeTaskTests(unittest.TestCase):
         ready=Scene("ready",Kind.READY,(),"start",("step",))
         step=Scene("route-confirm-default",Kind.STEP,(),"confirm",("stop",))
         stop=Scene("stop",Kind.STOP,())
-        profile=SimpleNamespace(scenes=[ready,step,stop],finish_shop=True,
-            shop_profile=ShopProfile((),"zero","done"),
+        profile=SimpleNamespace(templates={},scenes=[ready,step,stop],finish_shop=True,
+            shop_profile=ShopProfile((ShopPage("skill_i",(Tab("daily_on"),),()),),"zero","done"),
             observe=Mock(side_effect=[Observation(step,(10,10))]*4+[Observation(stop)]))
         frame=SimpleNamespace(image=np.zeros((720,1280,3),np.uint8))
         with TemporaryDirectory() as d, patch("muvluv_assistant.__main__._capture_maze_frame",return_value=(frame,0)), patch(
@@ -58,8 +58,8 @@ class MazeTaskTests(unittest.TestCase):
             [Observation(popup,(30,30))]*2+
             [Observation(shop,shop_matches={"zero":(1,1),"done":(40,40)})]*3+
             [Observation(entry,(50,50))]*2)
-        profile=SimpleNamespace(scenes=[ready,results,popup,shop,entry],finish_shop=True,
-            shop_profile=ShopProfile((),"zero","done"),observe=Mock(side_effect=observations))
+        profile=SimpleNamespace(templates={},scenes=[ready,results,popup,shop,entry],finish_shop=True,
+            shop_profile=ShopProfile((ShopPage("skill_i",(Tab("daily_on"),),()),),"zero","done"),observe=Mock(side_effect=observations))
         frame=SimpleNamespace(image=np.zeros((720,1280,3),np.uint8))
         with TemporaryDirectory() as d, patch("muvluv_assistant.__main__._capture_maze_frame",return_value=(frame,0)), patch(
                 "muvluv_assistant.__main__._click_maze_frame",return_value=True) as click, patch(
@@ -71,22 +71,44 @@ class MazeTaskTests(unittest.TestCase):
             self.assertTrue(state.done)
             self.assertEqual([c.args[2] for c in click.call_args_list],[(10,10),(20,20),(30,30),(40,40)])
 
+    def test_daily_grey_with_remaining_quota_is_not_sold_out(self):
+        profile=ShopProfile((ShopPage("skill_i",(Tab("daily_on"),),(Slot(("buy",),("grey",)),)),),
+            "zero","done",daily_only=True)
+        matches={"daily_on":(1,1),"zero":None,"done":(1200,650),"buy":None,"grey":(2,2)}
+        sweep=ShopSweep(profile)
+        actions=[sweep.observe(matches,t) for t in range(6)]
+        self.assertEqual(next(a for a in actions if a.kind=="finish").name,"daily unavailable; retry next round")
+        self.assertFalse(sweep.full_pages)
+        sweep=ShopSweep(profile)
+        matches["task_daily_quota_empty"]=(0,0)
+        actions=[sweep.observe(matches,t) for t in range(8)]
+        self.assertEqual(next(a for a in actions if a.kind=="finish").name,"daily fully purchased")
+        self.assertEqual(sweep.full_pages,{"skill_i"})
+
+    def test_legacy_overflow_memory_does_not_skip_daily_after_upgrade(self):
+        with TemporaryDirectory() as d:
+            path=Path(d)/"s.json"
+            path.write_text('{"overflow_date":"'+date.today().isoformat()+'"}')
+            self.assertFalse(MazeTaskState(path).overflow)
+
     def test_overflow_exits_and_next_shop_skips_multiplier_and_purchases(self):
-        profile = ShopProfile((), "zero", "done", maximize_multiplier=True)
+        profile = ShopProfile((ShopPage("skill_i",(Tab("daily_on"),),()),), "zero", "done", maximize_multiplier=True, daily_only=True)
         scene = Scene("shop", Kind.SHOP, (), following=("entry",))
-        run = MazeRun(10, shop_profile=profile, allow_overflow=True)
+        run = MazeRun(10, shop_profile=profile)
         run.phase = Kind.RETURN
-        matches = {"zero": None, "done": (1200,650), "shop_multiplier_max": (1180,120)}
-        run.observe(Observation(scene, shop_matches=matches), 0)
-        run.observe(Observation(scene, shop_matches=matches), 1)
-        result = run.observe(Observation(scene, shop_matches=matches), 2)
+        matches = {"zero": None, "done": (1200,650), "shop_multiplier_max": (1180,120),
+            "daily_on":(1,1), "task_daily_quota_empty":(0,0)}
+        for now in range(12):
+            result = run.observe(Observation(scene, shop_matches=matches), now)
+            if result.action=="click":
+                break
         self.assertEqual((result.action,result.point), ("click",(1200,650)))
         self.assertTrue(run.overflow_detected)
         run.pending = None
         matches.pop("shop_multiplier_max")
-        result = run.observe(Observation(scene, shop_matches=matches), 3)
+        result = run.observe(Observation(scene, shop_matches=matches), 13)
         if result.action == "wait":
-            result = run.observe(Observation(scene, shop_matches=matches), 4)
+            result = run.observe(Observation(scene, shop_matches=matches), 14)
         self.assertIn("skip settlement", result.detail)
         self.assertIsNone(run.shop.selected_by)
 
@@ -105,6 +127,9 @@ class MazeTaskTests(unittest.TestCase):
         with TemporaryDirectory() as d:
             state=MazeTaskState(Path(d)/"s.json")
             self.assertEqual(overflow_observation(vision,observation,frame,state),observation)
+            insufficient = overflow_observation(vision,observation,frame,state,allow_discard=True)
+            self.assertEqual(insufficient.scene.name,"discard-overflow-ore")
+            self.assertFalse(state.overflow)
             state.mark_overflow()
             after=overflow_observation(vision,observation,frame,state)
             self.assertEqual(after.scene.name,"discard-overflow-ore")

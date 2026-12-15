@@ -49,6 +49,7 @@ class ShopProfile:
     zero: str
     done: str
     maximize_multiplier: bool = False
+    daily_only: bool = False
 
     def with_page_priorities(self, priorities: dict[str, list[str]]) -> "ShopProfile":
         pages = list(self.pages)
@@ -105,6 +106,8 @@ class ShopSweep:
         self.unmarked_since: float | None = None
         self.multiplier_clicks = 0
         self.multiplier_max_seen = False
+        self.full_pages = set()
+        self.quota_page = None
 
     def observe(self, matches: Matches, now: float) -> ShopAction:
         if matches[self.profile.zero] is not None:
@@ -157,6 +160,7 @@ class ShopSweep:
                     continue
                 self.unmarked_since = None
                 if tab.locked and matches[tab.locked] is not None:
+                    self.full_pages.add(page.name)
                     break
                 point = matches[tab.available] if tab.available else None
                 if point is None:
@@ -179,9 +183,22 @@ class ShopSweep:
                 return action
             self.index += 1
             self.unmarked_since = None
+        if self.profile.daily_only:
+            full = all(page.name in self.full_pages for page in self.profile.pages)
+            return self._confirm(ShopAction("finish", "daily fully purchased" if full else
+                "daily unavailable; retry next round", matches.get(self.profile.done)), now)
         return ShopAction("stop", "shop exhausted but ore is not zero")
 
     def _purchase(self, page: ShopPage, matches: Matches, now: float) -> ShopAction | None:
+        if self.profile.daily_only:
+            if matches.get("task_daily_quota_empty") is not None:
+                if self.quota_page != page.name:
+                    self.quota_page = page.name
+                    return ShopAction("wait", "confirm Daily purchase limit")
+                self.full_pages.add(page.name)
+                return None
+            self.quota_page = None
+            self.full_pages.discard(page.name)
         unmarked = []
         ambiguous = []
         ranks = {material: index for index, material in enumerate(page.priority)}

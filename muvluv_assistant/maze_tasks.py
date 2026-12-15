@@ -22,7 +22,7 @@ class MazeTaskState:
 
     @property
     def overflow(self):
-        return self.data.get("overflow_date") == date.today().isoformat()
+        return self.data.get("daily_sold_out_date") == date.today().isoformat()
 
     def save(self):
         self.data["completed"] = sorted(self.completed)
@@ -32,7 +32,7 @@ class MazeTaskState:
         temporary.replace(self.path)
 
     def mark_overflow(self):
-        self.data["overflow_date"] = date.today().isoformat()
+        self.data["daily_sold_out_date"] = date.today().isoformat()
         self.save()
 
     def record_notice(self, lines):
@@ -74,11 +74,25 @@ class MazeText:
         return list(zip(result.txts or [], result.scores or []))
 
 
+    def quota_empty(self, image):
+        result = self.read(image[570:625,150:450])
+        text = "".join(t for t,s in zip(result.txts or [], result.scores or []) if s>=.95)
+        text = unicodedata.normalize("NFKC", text).replace(" ", "")
+        if "購入回数" not in text:
+            return None
+        counts = re.findall(r"([0-9]+)/([0-9]+)", text)
+        if len(counts) != 1:
+            return None
+        remaining, total = map(int, counts[0])
+        if not 0 <= remaining <= total <= 9999 or not total:
+            return None
+        return remaining == 0
 
-def overflow_observation(vision, observation, image, state):
+
+def overflow_observation(vision, observation, image, state, *, allow_discard=False):
     from .maze import Kind, Observation, Scene
     from .vision import load_templates
-    if state is None or not state.overflow or "ore_warning" not in vision.templates:
+    if state is None or not (state.overflow or allow_discard) or "ore_warning" not in vision.templates:
         return observation
     import cv2
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)

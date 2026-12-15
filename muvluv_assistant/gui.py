@@ -842,7 +842,7 @@ class AssistantApp(QMainWindow):
         maze.addLayout(row)
         self.resume_maze_button = button("继续迷宫探索", self.resume_maze)
         self.relic_task_button = button("完成遗物解锁任务（35层）", lambda: self.start("maze", unlock_relics=True))
-        self.relic_task_button.setToolTip("优先 UNKNOWN / 事件，直到战斗同步与能量链接均解锁。当天矿石溢出后跳过购物。")
+        self.relic_task_button.setToolTip("优先 UNKNOWN / 事件，直到战斗同步与能量链接均解锁。Daily 买满后当天跳过购物；矿石不足仅跳过本轮。")
         actions = QHBoxLayout()
         actions.addWidget(self.resume_maze_button)
         actions.addWidget(self.relic_task_button)
