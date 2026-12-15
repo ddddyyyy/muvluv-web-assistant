@@ -155,6 +155,27 @@ class MazeTaskTests(unittest.TestCase):
         text.read.return_value = SimpleNamespace(txts=[],scores=[],boxes=[])
         self.assertEqual(route.choose(frame), (459,322))
 
+    def test_ordinary_event_keeps_first_option_even_when_leave_is_available(self):
+        text=Mock()
+        text.read.return_value=SimpleNamespace(txts=["巨大な毒翼","リスクを取る","この場を立ち去る"],
+            scores=[.99]*3,boxes=[[[0,20],[200,20],[200,40],[0,40]],
+                [[0,320],[120,320],[120,350],[0,350]],[[0,430],[200,430],[200,460],[0,460]]])
+        self.assertIsNone(task_event_point(text,np.zeros((720,1280,3),np.uint8)))
+        text.read.return_value.txts.append("脱出の危険がある")
+        text.read.return_value.scores.append(.99)
+        text.read.return_value.boxes.append([[0,200],[200,200],[200,230],[0,230]])
+        self.assertIsNone(task_event_point(text,np.zeros((720,1280,3),np.uint8)))
+
+    def test_target_hole_chooses_enter_and_never_falls_back_to_leave(self):
+        text=Mock()
+        text.read.return_value=SimpleNamespace(txts=["怪しい竪穴","穴に飛び込む","この場を立ち去る"],
+            scores=[.99]*3,boxes=[[[0,20],[200,20],[200,40],[0,40]],
+                [[0,320],[120,320],[120,350],[0,350]],[[0,430],[200,430],[200,460],[0,460]]])
+        self.assertEqual(task_event_point(text,np.zeros((720,1280,3),np.uint8)),(645.,375.))
+        text.read.return_value.scores[1]=.5
+        with self.assertRaises(ValueError):
+            task_event_point(text,np.zeros((720,1280,3),np.uint8))
+
     def test_escape_event_uses_continue_instead_of_first_exit_choice(self):
         text=Mock()
         text.read.return_value=SimpleNamespace(txts=["脱出","脱出準備を行う","探索を続ける"],

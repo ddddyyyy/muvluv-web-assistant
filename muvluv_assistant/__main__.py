@@ -374,7 +374,10 @@ def run_maze(
                     run.shop = None
                 run.skip_shop = task_state.overflow
             if (unlock_relics and observation.scene and observation.scene.name == "event-first"):
-                point = task_event_point(text, last_frame.image)
+                try:
+                    point = task_event_point(text, last_frame.image)
+                except ValueError as exc:
+                    raise CanvasUnavailable(str(exc)) from exc
                 if point is not None:
                     observation = replace(observation, point=point)
             if (unlock_relics and observation.scene and observation.scene.kind is Kind.SHOP

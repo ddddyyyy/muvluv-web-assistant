@@ -142,15 +142,25 @@ class RelicTaskRoute:
 
 
 def task_event_point(text, image):
-    """Enter the target UNKNOWN event and avoid optional detours elsewhere."""
+    """Keep the first option except for explicitly verified event choices."""
     result = text.read(image[40:635, 585:1280])
     lines = list(zip(result.txts or [], result.scores or [], result.boxes if result.boxes is not None else []))
-    heading = "".join(t for t,s,b in lines if s>=.9 and max(p[1] for p in b)<250)
-    wanted = ("穴に飛び込む",) if "怪しい竪穴" in heading else (
-        "探索を続ける", "この場を立ち去る", "その場を立ち去る", "交換に応じない")
+    from .vision import Vision
+    bar = Vision._event_panel(image)
+    def is_heading(box):
+        if bar is not None:
+            return abs(sum(p[1] for p in box)/4 + 40 - bar[1]) < 30
+        return max(p[1] for p in box) < 160
+    heading = "".join(t for t,s,b in lines if s>=.9 and is_heading(b))
+    if "怪しい竪穴" in heading:
+        wanted = ("穴に飛び込む",)
+    elif "脱出" in heading:
+        wanted = ("探索を続ける",)
+    else:
+        return None  # Use the existing, verified first-option control.
     for choice in wanted:
         options = [b for t,s,b in lines if s>=.9 and choice==t.strip() and min(p[1] for p in b)>250]
         if len(options)==1:
             box=options[0]
             return float(585+sum(p[0] for p in box)/4), float(40+sum(p[1] for p in box)/4)
-    return None
+    raise ValueError("任务事件已识别，但未确认正确选项，暂停以避免选择离开探索")
