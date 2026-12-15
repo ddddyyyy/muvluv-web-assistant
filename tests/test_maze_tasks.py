@@ -31,6 +31,22 @@ class MazeTaskTests(unittest.TestCase):
             self.assertFalse(restored.overflow)
             self.assertTrue(restored.done)
 
+    def test_restarting_task_can_take_over_a_current_dynamic_route(self):
+        from muvluv_assistant.__main__ import run_maze
+        ready=Scene("ready",Kind.READY,(),"start",("step",))
+        step=Scene("route-confirm-default",Kind.STEP,(),"confirm",("stop",))
+        stop=Scene("stop",Kind.STOP,())
+        profile=SimpleNamespace(scenes=[ready,step,stop],finish_shop=True,
+            shop_profile=ShopProfile((),"zero","done"),
+            observe=Mock(side_effect=[Observation(step,(10,10))]*4+[Observation(stop)]))
+        frame=SimpleNamespace(image=np.zeros((720,1280,3),np.uint8))
+        with TemporaryDirectory() as d, patch("muvluv_assistant.__main__._capture_maze_frame",return_value=(frame,0)), patch(
+                "muvluv_assistant.__main__._click_maze_frame",return_value=True) as click, patch(
+                "muvluv_assistant.__main__.sleep"):
+            self.assertEqual(run_maze(object(),profile,99,None,unlock_relics=True,
+                task_state=MazeTaskState(Path(d)/"s.json")),1)
+            self.assertEqual([c.args[2] for c in click.call_args_list],[(10,10)])
+
     def test_objectives_stop_after_current_settlement_without_starting_another_round(self):
         from muvluv_assistant.__main__ import run_maze
         ready=Scene("ready",Kind.READY,(),"start",("results",))

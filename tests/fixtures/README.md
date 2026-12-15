@@ -3,3 +3,5 @@
 `maze-event-layout.png` retains the original header and Next button pixels from the reported `maze-1bd15c3574ac.png` pause frame. Other pixels are black to avoid coupling recognition to event art or narrative text. The original full frame remains in local ignored artifacts. Tests move the same real header to different heights and check negative layouts, choice-to-result confirmation, bounded retries and unchanged round counters.
 
 These UI pixels originate from the game and retain their respective rights holders. No account details or browser-profile data are included.
+
+- routes/risky-only-selected.png 保留动态路线的左侧地图区域。当前列只有已选高危节点，下一列普通和休息均不可选，用于防止将 RISKY_BATTLE 的后半段误认成 BATTLE。

@@ -234,6 +234,7 @@ def run_maze(
     selected, area = choices[0]
     run = None
     last_frame = None
+    resuming_active = False
     try:
         startup_deadline = monotonic() + (120 if resume else 45)
         previous = None
@@ -292,7 +293,8 @@ def run_maze(
                         sleep(0.4)
                         continue
                     raise CanvasUnavailable(f"unexpected navigation: {pending[0]} -> {scene.name}")
-                if resume and scene.kind in (Kind.STEP, Kind.VICTORY, Kind.DEFEAT):
+                if (resume or unlock_relics) and scene.kind in (Kind.STEP, Kind.VICTORY, Kind.DEFEAT, Kind.RESULTS):
+                    resuming_active = True
                     break
                 if not resume and not floor_checked and scene.kind in (Kind.ENTRY, Kind.READY):
                     select_maze_floor(browser, selected, floor, floor_reader)
@@ -333,7 +335,7 @@ def run_maze(
         run.floor = area
         if scene.kind is Kind.SHOP:
             run.phase = Kind.RETURN
-        elif resume:
+        elif resume or resuming_active:
             run.phase = Kind.STEP
         paused_duration = 0.0
         while True:

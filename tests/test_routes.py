@@ -15,6 +15,11 @@ class RestRouteTests(unittest.TestCase):
         image[50:570, :900] = crop
         return image
 
+    def test_single_selected_risky_is_not_a_normal_battle_or_future_rest(self):
+        frame = self.frame("risky-only-selected")
+        self.assertIsNone(RestRoute(("event", "rest", "battle", "risky")).choose(frame))
+        self.assertIsNone(RestRoute(("battle", "risky", "event", "rest")).choose(frame))
+
     def test_available_rest_is_selected_then_left_for_confirmation(self):
         route = RestRoute()
         frame = self.frame("rest-available")

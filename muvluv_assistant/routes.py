@@ -46,11 +46,19 @@ class RestRoute:
 
     def _candidate(self, frame, gray, left, right, kind):
         scores = cv2.matchTemplate(gray[80:570, left:right], self.templates[kind], cv2.TM_CCOEFF_NORMED)
+        risky_positions = None
+        if kind == "battle":
+            risky_scores = cv2.matchTemplate(gray[80:570, left:right], self.templates["risky"], cv2.TM_CCOEFF_NORMED)
+            risky_positions = np.where(risky_scores >= .9)
         while True:
             _, score, _, (x, y) = cv2.minMaxLoc(scores)
             if score < 0.9:
                 return None, False
             scores[max(0, y-15):y+16, max(0, x-30):x+31] = -1
+            if risky_positions is not None:
+                ry, rx = risky_positions
+                if np.any((np.abs(ry-y) <= 3) & (rx <= x) & (x < rx+self.templates["risky"].shape[1])):
+                    continue
             x, y = x + left, y + 80
             # Labels must start at the left edge. This also prevents matching
             # BATTLE inside RISKY_BATTLE and excludes future grey cards.
