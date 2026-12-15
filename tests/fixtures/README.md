@@ -5,3 +5,5 @@
 These UI pixels originate from the game and retain their respective rights holders. No account details or browser-profile data are included.
 
 - routes/risky-only-selected.png 保留动态路线的左侧地图区域。当前列只有已选高危节点，下一列普通和休息均不可选，用于防止将 RISKY_BATTLE 的后半段误认成 BATTLE。
+
+- shop-max-buttons.png、shop-max-disabled-button.png 仅保留真实 MAX 可用/禁用按钮像素，其他区域清空，覆盖字样位移和禁用亮度判定。游戏 UI 权利归原权利人。

@@ -108,6 +108,8 @@ class ShopSweep:
         self.multiplier_max_seen = False
         self.full_pages = set()
         self.quota_page = None
+        self.insufficient_pages = set()
+        self.last_buy_page = None
 
     def observe(self, matches: Matches, now: float) -> ShopAction:
         if matches[self.profile.zero] is not None:
@@ -176,7 +178,10 @@ class ShopSweep:
             else:
                 action = self._purchase(page, matches, now)
                 if action is not None:
-                    return self._confirm(action, now)
+                    confirmed = self._confirm(action, now)
+                    if confirmed.kind == "buy":
+                        self.last_buy_page = page.name
+                    return confirmed
             # Require two matching frames before leaving a locked or exhausted page.
             action = self._confirm(ShopAction("next", f"{page.name} exhausted"), now)
             if action.kind == "wait":
@@ -191,6 +196,11 @@ class ShopSweep:
 
     def _purchase(self, page: ShopPage, matches: Matches, now: float) -> ShopAction | None:
         if self.profile.daily_only:
+            if matches.get("task_insufficient_ore") is not None and self.last_buy_page == page.name:
+                self.insufficient_pages.add(page.name)
+                self.last_buy_page = None
+            if page.name in self.insufficient_pages:
+                return None
             if matches.get("task_daily_quota_empty") is not None:
                 if self.quota_page != page.name:
                     self.quota_page = page.name

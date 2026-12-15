@@ -74,6 +74,11 @@ class MazeText:
         return list(zip(result.txts or [], result.scores or []))
 
 
+    def insufficient_ore(self, image):
+        result = self.read(image[300:440,300:1000])
+        text = unicodedata.normalize("NFKC", "".join(t for t,s in zip(result.txts or [],result.scores or []) if s>=.9))
+        return "タツミヤ鉱が不足しています" in re.sub(r"\s", "", text)
+
     def quota_empty(self, image):
         result = self.read(image[570:625,150:450])
         text = "".join(t for t,s in zip(result.txts or [], result.scores or []) if s>=.95)

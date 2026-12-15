@@ -383,6 +383,7 @@ def run_maze(
             if (unlock_relics and observation.scene and observation.scene.kind is Kind.SHOP
                     and not task_state.overflow):
                 matches = dict(observation.shop_matches or {})
+                matches["task_insufficient_ore"] = (0.,0.) if text.insufficient_ore(last_frame.image) else None
                 matches["task_daily_quota_empty"] = (0., 0.) if text.quota_empty(last_frame.image) is True else None
                 observation = replace(observation, shop_matches=matches)
             # A rejected click must not advance an encounter or shop purchase.

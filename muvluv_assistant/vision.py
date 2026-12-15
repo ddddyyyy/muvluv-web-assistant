@@ -96,6 +96,12 @@ class Vision:
         with manifest.open("rb") as file:
             data = tomllib.load(file)
         templates = load_templates(manifest.parent, data["templates"])
+        # MAX shifts 購入 rightward inside the same button.
+        for index in range(6):
+            name = f"buy_{index}"
+            if data["templates"].get(name, {}).get("file") == "daily_buy_mark.png":
+                templates[name] = replace(templates[name],
+                    region=(494 if index % 2 == 0 else 1017, (197,329,461)[index//2], 203,57))
         # Older local profiles only observed these Daily tabs while locked.
         # Supply the unlocked state so existing installations can open them.
         for name, x in (("disk", 478), ("unit", 632)):

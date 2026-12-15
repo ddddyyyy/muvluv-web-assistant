@@ -85,6 +85,37 @@ class MazeTaskTests(unittest.TestCase):
         self.assertEqual(next(a for a in actions if a.kind=="finish").name,"daily fully purchased")
         self.assertEqual(sweep.full_pages,{"skill_i"})
 
+    def test_failed_purchase_skips_this_page_only_for_this_round(self):
+        profile=ShopProfile((ShopPage("skill_i",(Tab("daily"),),(Slot(("buy",),("grey",)),)),),
+            "zero","done",daily_only=True)
+        matches={"daily":(1,1),"zero":None,"done":(1200,650),"buy":(600,220),"grey":None}
+        sweep=ShopSweep(profile)
+        sweep.observe(matches,0)
+        self.assertEqual(sweep.observe(matches,1).kind,"buy")
+        matches["task_insufficient_ore"]=(0,0)
+        matches["buy"]=None
+        matches["grey"]=(1,1)
+        actions=[sweep.observe(matches,t) for t in range(2,8)]
+        self.assertTrue(any(a.name=="daily unavailable; retry next round" and a.kind=="finish" for a in actions))
+        self.assertFalse(sweep.full_pages)
+        matches.update(buy=(600,220),grey=None,task_insufficient_ore=None)
+        fresh=ShopSweep(profile)
+        fresh.observe(matches,10)
+        self.assertEqual(fresh.observe(matches,11).kind,"buy")
+
+    def test_max_purchase_buttons_match_without_confusing_disabled_button(self):
+        from muvluv_assistant.vision import Vision
+        vision=Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        def load(name):
+            return cv2.cvtColor(cv2.imdecode(np.frombuffer((Path(__file__).parent/"fixtures"/name).read_bytes(),np.uint8),1),cv2.COLOR_BGR2GRAY)
+        frame=load("shop-max-buttons.png")
+        for index in range(6):
+            self.assertIsNotNone(vision.templates[f"buy_{index}"].match(frame))
+            self.assertIsNone(vision.templates[f"grey_{index}"].match(frame))
+        disabled=load("shop-max-disabled-button.png")
+        self.assertIsNone(vision.templates["buy_0"].match(disabled))
+        self.assertIsNotNone(vision.templates["grey_0"].match(disabled))
+
     def test_legacy_overflow_memory_does_not_skip_daily_after_upgrade(self):
         with TemporaryDirectory() as d:
             path=Path(d)/"s.json"
