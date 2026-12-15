@@ -6,6 +6,7 @@ from . import __version__
 
 import argparse
 from copy import deepcopy
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 import sys
@@ -47,6 +48,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     capture.add_argument("--out", type=Path, default=Path("artifacts/maze"))
     maze = commands.add_parser("maze", help="repeat the floor selected by the player")
     maze.add_argument("--templates", type=Path, help="override automatic discovery of local maze templates")
+    maze.add_argument("--unlock-relics", action="store_true", help="repeat area 35 until Battle Sync and Energy Link unlock notices are confirmed")
     maze.add_argument("--rounds", type=positive_int, default=1)
     maze.add_argument("--failure-image", type=Path, help="save the last frame if paused")
     start_mode = maze.add_mutually_exclusive_group()
@@ -199,9 +201,30 @@ def select_maze_floor(browser, vision, target, reader=None):
 def run_maze(
     browser: GameBrowser, vision: Vision | list[Vision], rounds: int, failure_image: Path | None,
     *, auto_enter: bool = False, resume: bool = False, floor: str | None = None,
+    unlock_relics: bool = False, task_state=None,
 ) -> int:
     """Run the maze for *rounds* rounds using recognised scene actions."""
+    from .maze_tasks import MazeText, RelicTaskRoute, overflow_observation, task_event_point
+    text = MazeText() if unlock_relics else None
+    if unlock_relics:
+        if task_state is None:
+            raise ValueError("relic task requires persistent task state")
+        if task_state.done:
+            print("两项遗物解锁任务均已完成")
+            return 0
+        rounds, floor, auto_enter, resume = 2**31-1, "35", True, False
+        print("任务周回：第35区域，UNKNOWN → 事件 → 休息 → 普通 → 高危，直到两项解锁")
+    round_label = "任务" if unlock_relics else str(rounds)
     profiles = vision if isinstance(vision, list) else [vision]
+    if unlock_relics:
+        for profile in profiles:
+            profile.rest_route = RelicTaskRoute(text)
+    def check_notice(observation, image):
+        if (text is not None and observation.scene
+                and observation.scene.name in {"common-notice", "achievement-unlock"}):
+            for name in task_state.record_notice(text.notice(image)):
+                print(f"解锁任务完成：{name}（{len(task_state.completed)}/2）")
+
     if floor is not None:
         floor_number(floor)
     floor_reader = FloorReader() if floor is not None else None
@@ -229,7 +252,8 @@ def run_maze(
                 detail = str(exc)
                 browser.page.wait_for_timeout(400)
                 continue
-            seen = [(profile, area, profile.observe(last_frame.image, floor=area)) for profile, area in choices]
+            seen = [(profile, area, overflow_observation(profile, profile.observe(last_frame.image, floor=area),
+                        last_frame.image, task_state)) for profile, area in choices]
             exact = [
                 item for item in seen
                 if item[2].scene and item[2].scene.kind in (Kind.ENTRY, Kind.READY, Kind.RETURN)
@@ -240,6 +264,7 @@ def run_maze(
             actionable = [item for item in seen if item[2].scene and item[2].scene.kind is not Kind.NAVIGATE]
             matched = [item for item in seen if item[2].scene]
             selected, area, observation = (exact or actionable or matched or seen)[0]
+            check_notice(observation, last_frame.image)
             scene = observation.scene
             key = (scene.name, scene.kind, scene.floor) if scene else None
             stable = key is not None and key == previous
@@ -303,7 +328,8 @@ def run_maze(
         else:
             raise CanvasUnavailable(f"maze start timed out: {detail or 'waiting for the next supported screen'}")
         run = MazeRun(rounds, finish_shop=selected.finish_shop, shop_profile=selected.shop_profile,
-                      scenes=tuple(selected.scenes))
+                      scenes=tuple(selected.scenes), allow_overflow=task_state is not None,
+                      skip_shop=task_state.overflow if task_state is not None else False)
         run.floor = area
         if scene.kind is Kind.SHOP:
             run.phase = Kind.RETURN
@@ -315,7 +341,34 @@ def run_maze(
             if pause_duration:
                 paused_duration += pause_duration
                 run.previous = None
-            observation = selected.observe(last_frame.image, floor=run.floor)
+            observation = overflow_observation(selected, selected.observe(last_frame.image, floor=run.floor),
+                                               last_frame.image, task_state)
+            check_notice(observation, last_frame.image)
+            if (unlock_relics and task_state.done and observation.scene
+                    and observation.scene.kind in (Kind.ENTRY, Kind.READY)):
+                if run.previous == observation.scene:
+                    print("两项遗物解锁任务均已完成，本轮已退出")
+                    return 0
+                run.previous = observation.scene
+                sleep(0.4)
+                continue
+            if unlock_relics and task_state.done:
+                run.rounds = run.completed if run.phase is Kind.RETURN else run.completed + 1
+            if (floor is not None and not floor_checked and observation.scene
+                    and observation.scene.kind in (Kind.ENTRY, Kind.READY)):
+                select_maze_floor(browser, selected, floor, floor_reader)
+                floor_checked = True
+                run.pending = run.previous = run.deadline = run.retry_at = None
+                continue
+            # Refresh the daily decision when the system's local calendar day changes.
+            if task_state is not None:
+                if run.skip_shop and not task_state.overflow:
+                    run.shop = None
+                run.skip_shop = task_state.overflow
+            if (unlock_relics and observation.scene and observation.scene.name == "event-first"):
+                point = task_event_point(text, last_frame.image)
+                if point is not None:
+                    observation = replace(observation, point=point)
             # A rejected click must not advance an encounter or shop purchase.
             next_run = deepcopy(run)
             decision = next_run.observe(observation, monotonic() - paused_duration)
@@ -326,20 +379,29 @@ def run_maze(
                 if not _click_maze_frame(browser, last_frame, point):
                     run.previous = None
                     continue
-                print(f"{next_run.completed}/{rounds}{area_label} click {decision.detail}", flush=True)
+                print(f"{next_run.completed}/{round_label}{area_label} click {decision.detail}", flush=True)
+            if next_run.completed > run.completed:
+                floor_checked = False
             run = next_run
+            if task_state is not None and run.overflow_detected:
+                if not task_state.overflow:
+                    task_state.mark_overflow()
+                    print("当天采购已全部耗尽且矿石剩余，后续周回跳过购物")
+                run.overflow_detected = False
             if decision.action in ("done", "stop"):
                 print(
-                    f"{run.completed}/{rounds}{area_label} "
+                    f"{run.completed}/{round_label}{area_label} "
                     f"victories={run.completed - run.defeats} defeats={run.defeats}: {decision.detail}",
                     flush=True,
                 )
                 if decision.action == "done":
+                    if unlock_relics:
+                        print("两项遗物解锁任务均已完成，本轮已退出")
                     return 0
                 break
             sleep(0.4)
     except (CanvasUnavailable, Error) as exc:
-        print(f"{run.completed if run else 0}/{rounds} paused: {exc}", file=sys.stderr)
+        print(f"{run.completed if run else 0}/{round_label} paused: {exc}", file=sys.stderr)
     if failure_image is not None and last_frame is not None:
         write_png(failure_image, last_frame.image)
         print(f"Last frame saved to {failure_image}")
@@ -455,7 +517,7 @@ def open_browser(
         if args.command == "capture":
             capture_frames(context, args.out, selected_url)
             return 0
-        if args.command == "maze" and (args.resume or not args.auto_enter):
+        if args.command == "maze" and not args.unlock_relics and (args.resume or not args.auto_enter):
             screen = "the active maze run" if args.resume else "the maze entrance or preparation screen"
             answer = input(
                 f"Log in if needed and open {screen} in the assistant browser. Press Enter to start or q to quit: "
@@ -483,9 +545,12 @@ def open_browser(
             result = run_training(game, vision, tuple(dict.fromkeys(args.types)), args.failure_image)
         else:
             assert isinstance(vision, list)
+            from .maze_tasks import MazeTaskState
+            state = MazeTaskState(args.profile / f"maze-tasks-{args.game_version}.json")
             result = run_maze(
                 game, vision, args.rounds, args.failure_image,
                 auto_enter=args.auto_enter, resume=args.resume, floor=args.floor,
+                unlock_relics=args.unlock_relics, task_state=state,
             )
         if diagnostics is not None:
             diagnostics.result = result

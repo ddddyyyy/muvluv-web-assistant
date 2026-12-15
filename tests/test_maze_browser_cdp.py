@@ -1,7 +1,7 @@
 import base64
 from types import SimpleNamespace
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import ANY, call, patch
 
 import cv2
 import numpy as np
@@ -260,5 +260,5 @@ class BrowserCdpTests(unittest.TestCase):
             launch.assert_called_once_with(playwright.return_value.__enter__.return_value.chromium, DEFAULT_PROFILE, "chrome")
             self.assertEqual(wait.call_args_list, [call(context, game_url=GAME_URL), call(context, game_url=GAME_URL)])
             prompt.assert_called_once()
-            run.assert_called_once_with(page, profiles, 1, None, auto_enter=True, resume=False, floor=None)
+            run.assert_called_once_with(page, profiles, 1, None, auto_enter=True, resume=False, floor=None, unlock_relics=False, task_state=ANY)
             launch.return_value.__exit__.assert_called_once()

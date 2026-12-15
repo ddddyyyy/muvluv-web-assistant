@@ -71,10 +71,14 @@ class MazeRun:
     def __init__(
         self, rounds: int, round_timeout: float = 1800, finish_shop: bool = False,
         shop_profile: ShopProfile | None = None, scenes: tuple[Scene, ...] = (),
+        allow_overflow: bool = False, skip_shop: bool = False,
     ):
         if rounds < 1:
             raise ValueError("rounds must be positive")
         self.rounds = rounds
+        self.allow_overflow = allow_overflow
+        self.skip_shop = skip_shop
+        self.overflow_detected = False
         self.round_timeout = round_timeout
         self.finish_shop = finish_shop
         self.shop_profile = shop_profile
@@ -201,6 +205,12 @@ class MazeRun:
     def _shop_step(self, scene: Scene, observation: Observation, now: float) -> Decision:
         if self.phase is not Kind.RETURN or self.shop_profile is None or observation.shop_matches is None:
             return Decision("stop", "settlement shop was not expected")
+        if self.skip_shop:
+            point = observation.shop_matches.get(self.shop_profile.done)
+            if point is None:
+                return Decision("wait", "waiting for shop exit button")
+            self._click(scene, now)
+            return Decision("click", "skip settlement shopping (daily overflow)", point)
         if self.shop is None:
             self.shop = ShopSweep(self.shop_profile)
         action = self.shop.observe(observation.shop_matches, now)
@@ -211,6 +221,14 @@ class MazeRun:
             self.deadline = now + scene.timeout
             self.shop_wait = ""
             return Decision("click", action.name, action.point)
+        if (action.kind == "stop" and action.name == "shop exhausted but ore is not zero"
+                and self.allow_overflow):
+            point = observation.shop_matches.get(self.shop_profile.done)
+            if point is None:
+                return Decision("wait", "waiting for shop exit button")
+            self.overflow_detected = self.skip_shop = True
+            self._click(scene, now)
+            return Decision("click", "daily ore overflow; exit settlement", point)
         if action.kind == "stop":
             return Decision("stop", action.name)
         self.shop_wait = action.name

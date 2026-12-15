@@ -841,7 +841,12 @@ class AssistantApp(QMainWindow):
         self.fields["floor"].lineEdit().setPlaceholderText("留空使用当前层")
         maze.addLayout(row)
         self.resume_maze_button = button("继续迷宫探索", self.resume_maze)
-        maze.addWidget(self.resume_maze_button)
+        self.relic_task_button = button("完成遗物解锁任务（35层）", lambda: self.start("maze", unlock_relics=True))
+        self.relic_task_button.setToolTip("优先 UNKNOWN / 事件，直到战斗同步与能量链接均解锁。当天矿石溢出后跳过购物。")
+        actions = QHBoxLayout()
+        actions.addWidget(self.resume_maze_button)
+        actions.addWidget(self.relic_task_button)
+        maze.addLayout(actions)
         maze.addWidget(label("先在助手浏览器打开进行中的迷宫，再点击继续。当前这一轮计入周回次数。", "muted"))
         tabs = ContentTabs()
         maze.addWidget(tabs)
@@ -1422,20 +1427,22 @@ class AssistantApp(QMainWindow):
         return ["--profile", self.get("profile"), "--browser", self.get("browser"),
                 "--game-version", EDITION_LABELS[self.get("game_version")]]
 
-    def command(self, task, *, resume_maze=False):
+    def command(self, task, *, resume_maze=False, unlock_relics=False):
         args = [task]
         if task in {"maze", "training", "progress", "capture"}:
             args += self.common_args()
         if task == "maze":
-            number = int(self.get("rounds"))
+            number = 1 if unlock_relics else int(self.get("rounds"))
             if number < 1:
                 raise ValueError("周回次数必须大于零")
             args += ["--rounds", str(number)]
             args += ["--route-priority", *self.orders["route_priority"].snapshot()["order"]]
-            mode = "接管当前探索" if resume_maze else self.get("mode")
+            mode = "自动进入" if unlock_relics else ("接管当前探索" if resume_maze else self.get("mode"))
             if mode != "手动准备":
                 args += ["--auto-enter" if mode == "自动进入" else "--resume"]
-            if self.get("floor"):
+            if unlock_relics:
+                args += ["--unlock-relics", "--floor", "35"]
+            elif self.get("floor"):
                 from .floors import floor_number
                 args += ["--floor", str(floor_number(self.get("floor")))]
             for report in ("i", "ii"):
@@ -1554,18 +1561,18 @@ class AssistantApp(QMainWindow):
         if name:
             self.start(name)
 
-    def start(self, task, *, resume_maze=False):
+    def start(self, task, *, resume_maze=False, unlock_relics=False):
         if self.task or self.pending or (self.host and getattr(self.host, "stopping", False)):
             self.error("任务运行中", "请先停止当前任务。")
             return
         try:
-            args = self.command(task, resume_maze=resume_maze)
+            args = self.command(task, resume_maze=resume_maze, unlock_relics=unlock_relics)
             if not self.save():
                 return
             description = self.scheme_name
             if task == "maze":
                 mode = "继续迷宫探索" if resume_maze else self.get("mode")
-                description += f" · {self.get('rounds')} 轮 · {mode}"
+                description += (" · 第35区域 · 完成两项遗物解锁任务" if unlock_relics else f" · {self.get('rounds')} 轮 · {mode}")
                 for tier in ("ii", "i"):
                     keys = self.orders[f"daily_{tier}"].snapshot()["selected"]
                     description += f"\n报告 {tier.upper()}　" + " → ".join(LABELS[k] for k in keys)
@@ -1600,6 +1607,7 @@ class AssistantApp(QMainWindow):
 
     def set_busy(self, busy):
         self.resume_maze_button.setEnabled(not busy)
+        self.relic_task_button.setEnabled(not busy)
         self.primary_button.setText("停止任务" if busy else f"运行{self.active_function}")
         self.scheme_tabs.setEnabled(not busy)
         self.preset_panel.setEnabled(not busy)

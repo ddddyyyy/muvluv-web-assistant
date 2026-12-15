@@ -167,6 +167,30 @@ class GuiTests(unittest.TestCase):
         self.app.set_busy(False)
         self.assertTrue(self.app.resume_maze_button.isEnabled())
 
+    def test_relic_task_button_overrides_only_this_run(self):
+        self.app.show_page("迷宫周回")
+        self.app.set_field("rounds", "7")
+        self.app.set_field("floor", "42")
+        self.app.set_field("mode", "手动准备")
+        self.app.host_ready = True
+        self.app.host_profile = (
+            str(Path(self.app.get("profile")).resolve()), self.app.get("browser"), self.app.get("game_version"),
+        )
+        with patch.object(self.app, "start_worker") as launch:
+            self.app.relic_task_button.click()
+        args = launch.call_args.args[0]
+        self.assertIn("--unlock-relics", args)
+        self.assertIn("--auto-enter", args)
+        self.assertEqual(args[args.index("--floor")+1], "35")
+        self.assertEqual(self.app.get("floor"), "42")
+        self.assertEqual(self.app.get("rounds"), "7")
+        self.assertEqual(self.app.get("mode"), "手动准备")
+        self.assertIn("两项遗物解锁任务", self.app.run_summary.text())
+        self.app.set_busy(True)
+        self.assertFalse(self.app.relic_task_button.isEnabled())
+        self.app.set_busy(False)
+        self.assertTrue(self.app.relic_task_button.isEnabled())
+
     def test_progress_help_uses_page_width_and_fits_after_switching(self):
         from PySide6.QtWidgets import QLabel, QToolButton
         page = self.app.pages["通用推图"]

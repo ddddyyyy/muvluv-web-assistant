@@ -1,0 +1,122 @@
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+import cv2
+import numpy as np
+
+from muvluv_assistant.maze import MazeRun, Kind, Observation, Scene
+from muvluv_assistant.maze_tasks import MazeTaskState, TARGETS, RelicTaskRoute, task_event_point
+from muvluv_assistant.shop import ShopProfile
+
+
+class MazeTaskTests(unittest.TestCase):
+    def test_unlocks_are_persisted_individually_and_goal_descriptions_are_not_completion(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "state.json"
+            state = MazeTaskState(path)
+            self.assertFalse(state.record_notice([(f"新レリック解放 {TARGETS[0]} 0/1", .99)]))
+            self.assertFalse(state.record_notice([(f"実績解除 以下が解放されました {TARGETS[0]}", .7)]))
+            for name in TARGETS:
+                self.assertEqual(state.record_notice([(f"実績解除 以下が解放されました 新レリック解放 {name}", .99)]), {name})
+                state = MazeTaskState(path)
+            self.assertTrue(state.done)
+            state.mark_overflow()
+            self.assertTrue(MazeTaskState(path).overflow)
+            state.data["overflow_date"] = (date.today()-timedelta(days=1)).isoformat()
+            state.save()
+            restored = MazeTaskState(path)
+            self.assertFalse(restored.overflow)
+            self.assertTrue(restored.done)
+
+    def test_objectives_stop_after_current_settlement_without_starting_another_round(self):
+        from muvluv_assistant.__main__ import run_maze
+        ready=Scene("ready",Kind.READY,(),"start",("results",))
+        results=Scene("results",Kind.RESULTS,(),"next",("shop",))
+        popup=Scene("achievement-unlock",Kind.POPUP,())
+        shop=Scene("shop",Kind.SHOP,(),following=("entry",))
+        entry=Scene("entry",Kind.ENTRY,(),"prepare",("ready",))
+        observations=([Observation(ready,(10,10))]*6+[Observation(results,(20,20))]*2+
+            [Observation(popup,(30,30))]*2+
+            [Observation(shop,shop_matches={"zero":(1,1),"done":(40,40)})]*3+
+            [Observation(entry,(50,50))]*2)
+        profile=SimpleNamespace(scenes=[ready,results,popup,shop,entry],finish_shop=True,
+            shop_profile=ShopProfile((),"zero","done"),observe=Mock(side_effect=observations))
+        frame=SimpleNamespace(image=np.zeros((720,1280,3),np.uint8))
+        with TemporaryDirectory() as d, patch("muvluv_assistant.__main__._capture_maze_frame",return_value=(frame,0)), patch(
+                "muvluv_assistant.__main__._click_maze_frame",return_value=True) as click, patch(
+                "muvluv_assistant.__main__.select_maze_floor"), patch("muvluv_assistant.__main__.sleep"), patch(
+                "muvluv_assistant.maze_tasks.MazeText") as text:
+            state=MazeTaskState(Path(d)/"state.json")
+            text.return_value.notice.return_value=[("実績解除 以下が解放されました 新レリック解放"+TARGETS[0]+" 新レリック解放"+TARGETS[1],.99)]
+            self.assertEqual(run_maze(object(),profile,99,None,unlock_relics=True,task_state=state),0)
+            self.assertTrue(state.done)
+            self.assertEqual([c.args[2] for c in click.call_args_list],[(10,10),(20,20),(30,30),(40,40)])
+
+    def test_overflow_exits_and_next_shop_skips_multiplier_and_purchases(self):
+        profile = ShopProfile((), "zero", "done", maximize_multiplier=True)
+        scene = Scene("shop", Kind.SHOP, (), following=("entry",))
+        run = MazeRun(10, shop_profile=profile, allow_overflow=True)
+        run.phase = Kind.RETURN
+        matches = {"zero": None, "done": (1200,650), "shop_multiplier_max": (1180,120)}
+        run.observe(Observation(scene, shop_matches=matches), 0)
+        run.observe(Observation(scene, shop_matches=matches), 1)
+        result = run.observe(Observation(scene, shop_matches=matches), 2)
+        self.assertEqual((result.action,result.point), ("click",(1200,650)))
+        self.assertTrue(run.overflow_detected)
+        run.pending = None
+        matches.pop("shop_multiplier_max")
+        result = run.observe(Observation(scene, shop_matches=matches), 3)
+        if result.action == "wait":
+            result = run.observe(Observation(scene, shop_matches=matches), 4)
+        self.assertIn("skip settlement", result.detail)
+        self.assertIsNone(run.shop.selected_by)
+
+    def test_overflow_warning_overrides_generic_notice_only_with_proof(self):
+        from muvluv_assistant.vision import Vision
+        from muvluv_assistant.maze_tasks import overflow_observation
+        vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        frame = np.zeros((720,1280,3), np.uint8)
+        patch = vision.templates["ore_warning"].image
+        h,w = patch.shape
+        frame[380:380+h,380:380+w] = cv2.cvtColor(patch,cv2.COLOR_GRAY2BGR)
+        patch = cv2.imread("muvluv_assistant/assets/maze_tasks/exit_ok.png")
+        h,w=patch.shape[:2]
+        frame[529:529+h,713:713+w]=patch
+        observation=Observation(Scene("common-notice",Kind.POPUP,()),(950,162))
+        with TemporaryDirectory() as d:
+            state=MazeTaskState(Path(d)/"s.json")
+            self.assertEqual(overflow_observation(vision,observation,frame,state),observation)
+            state.mark_overflow()
+            after=overflow_observation(vision,observation,frame,state)
+            self.assertEqual(after.scene.name,"discard-overflow-ore")
+            self.assertEqual(after.point,(752.5,546.))
+            frame[380:420,380:900]=0
+            self.assertEqual(overflow_observation(vision,observation,frame,state),observation)
+
+    def test_unknown_is_preferred_only_in_the_current_selectable_column(self):
+        frame = np.zeros((720,1280,3), np.uint8)
+        frame[50:570,:900] = cv2.imdecode(np.frombuffer((Path(__file__).parent/"fixtures/routes/rest-available.png").read_bytes(),np.uint8),1)
+        text = Mock()
+        route = RelicTaskRoute(text)
+        gray = cv2.cvtColor(frame,cv2.COLOR_BGR2GRAY)
+        marker = route.fallback.templates["column"]
+        _,_,_,(cx,_) = cv2.minMaxLoc(cv2.matchTemplate(gray[50:100,:900],marker,cv2.TM_CCOEFF_NORMED))
+        left = max(0, round(cx+marker.shape[1]/2-120))
+        box = [[359-left,408-80],[430-left,408-80],[430-left,425-80],[359-left,425-80]]
+        text.read.return_value = SimpleNamespace(txts=["UNKNOWN"],scores=[.99],boxes=[box])
+        self.assertEqual(route.choose(frame),(459.,483.))
+        # A selected UNKNOWN must be confirmed, not replaced by another EVENT.
+        frame[474:498,415:512]=frame[152:176,415:512].copy()
+        self.assertIsNone(route.choose(frame))
+        text.read.return_value = SimpleNamespace(txts=[],scores=[],boxes=[])
+        self.assertEqual(route.choose(frame), (459,322))
+
+    def test_escape_event_uses_continue_instead_of_first_exit_choice(self):
+        text=Mock()
+        text.read.return_value=SimpleNamespace(txts=["脱出","脱出準備を行う","探索を続ける"],
+            scores=[.99]*3, boxes=[[[0,10],[30,10],[30,30],[0,30]],
+                [[0,320],[120,320],[120,350],[0,350]],[[0,430],[120,430],[120,460],[0,460]]])
+        self.assertEqual(task_event_point(text,np.zeros((720,1280,3),np.uint8)),(645.,485.))
