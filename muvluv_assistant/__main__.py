@@ -293,7 +293,7 @@ def run_maze(
                         sleep(0.4)
                         continue
                     raise CanvasUnavailable(f"unexpected navigation: {pending[0]} -> {scene.name}")
-                if (resume or unlock_relics) and scene.kind in (Kind.STEP, Kind.VICTORY, Kind.DEFEAT, Kind.RESULTS):
+                if (resume or unlock_relics) and scene.kind in (Kind.STEP, Kind.VICTORY, Kind.DEFEAT, Kind.RESULTS, Kind.RETREAT):
                     resuming_active = True
                     break
                 if not resume and not floor_checked and scene.kind in (Kind.ENTRY, Kind.READY):
@@ -412,7 +412,7 @@ def run_maze(
             if decision.action in ("done", "stop"):
                 print(
                     f"{run.completed}/{round_label}{area_label} "
-                    f"victories={run.completed - run.defeats} defeats={run.defeats}: {decision.detail}",
+                    f"victories={run.completed - run.defeats - run.retreats} defeats={run.defeats}{f" retreats={run.retreats}" if run.retreats else ""}: {decision.detail}",
                     flush=True,
                 )
                 if decision.action == "done":

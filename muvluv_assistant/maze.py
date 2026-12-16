@@ -31,6 +31,7 @@ class Kind(Enum):
     VICTORY = "victory"
     RESULTS = "results"
     DEFEAT = "defeat"
+    RETREAT = "retreat"
     RETURN = "return"
     SHOP = "shop"
     STOP = "stop"
@@ -86,6 +87,7 @@ class MazeRun:
         self.shop_wait = ""
         self.completed = 0
         self.defeats = 0
+        self.retreats = 0
         self.floor: str | None = None
         self.phase = Kind.READY
         self.pending: Scene | None = None
@@ -167,11 +169,13 @@ class MazeRun:
             and (scene.kind in (Kind.ENTRY, Kind.READY) or (scene.kind is Kind.RETURN and scene.floor is not None))
         ):
             return Decision("done", "round limit reached and shop closed")
-        if scene.kind in (Kind.VICTORY, Kind.DEFEAT, Kind.RESULTS):
+        if scene.kind in (Kind.VICTORY, Kind.DEFEAT, Kind.RESULTS, Kind.RETREAT):
             if self.phase is Kind.STEP:
                 self.completed += 1
                 if scene.kind is Kind.DEFEAT:
                     self.defeats += 1
+                elif scene.kind is Kind.RETREAT:
+                    self.retreats += 1
                 elif self.completed == self.rounds and not self.finish_shop:
                     return Decision("done", "round limit reached")
                 self.phase = Kind.RETURN
@@ -180,7 +184,7 @@ class MazeRun:
                 self.deadline = now + scene.timeout
             elif self.phase is not Kind.RETURN or (
                 scene != self.settlement
-                and not (scene.kind is Kind.RESULTS and self.settlement and self.settlement.kind is Kind.DEFEAT)
+                and not (scene.kind is Kind.RESULTS and self.settlement and self.settlement.kind in (Kind.DEFEAT, Kind.RETREAT))
             ):
                 return Decision("stop", f"unexpected {scene.kind.value} during {self.phase.value}")
         elif scene.kind is Kind.READY and self.phase in (Kind.READY, Kind.RETURN):
@@ -232,7 +236,7 @@ class MazeRun:
         # require their own confirmation and must never be skipped.
         if self.phase is not Kind.STEP or self.pending is None:
             return False
-        if target.kind not in (Kind.STEP, Kind.VICTORY, Kind.RESULTS, Kind.DEFEAT, Kind.SHOP):
+        if target.kind not in (Kind.STEP, Kind.VICTORY, Kind.RESULTS, Kind.DEFEAT, Kind.RETREAT, Kind.SHOP):
             return False
         remaining = list(self.pending.following)
         visited = {self.pending.name}
@@ -254,7 +258,7 @@ class MazeRun:
         scene = observation.scene
         if scene and (
             scene.name in pending.following or self._reachable_after_pending(scene)
-            or (scene.kind is Kind.DEFEAT and self.phase is Kind.STEP)
+            or (scene.kind in (Kind.DEFEAT, Kind.RETREAT) and self.phase is Kind.STEP)
         ):
             if not stable:
                 # A resumed browser can deliver the expected frame after the old deadline.

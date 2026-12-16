@@ -140,6 +140,35 @@ class MazeTaskTests(unittest.TestCase):
         image[28:95,500:800]=0
         self.assertIsNone(vision.notices.observe(image))
 
+    def test_forced_escape_result_counts_retreat_and_continues_after_settlement(self):
+        from muvluv_assistant.vision import Vision
+        vision=Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        fixture=Path(__file__).parent/"fixtures/maze-forced-exit.png"
+        image=cv2.imdecode(np.frombuffer(fixture.read_bytes(),np.uint8),1)
+        observation=vision.observe(image)
+        self.assertEqual(observation.scene.kind,Kind.RETREAT)
+        self.assertEqual(observation.point,(703.5,448.))
+        shop=next(s for s in vision.scenes if s.name=="final-shop")
+        entry=next(s for s in vision.scenes if s.name=="maze-entry")
+        run=MazeRun(99,shop_profile=ShopProfile((),"zero","done"))
+        run.phase=Kind.STEP
+        run.completed=12
+        run.pending=Scene("event-result",Kind.STEP,(),"next",("event-first",))
+        run.deadline=30
+        self.assertEqual(run.observe(observation,31).action,"wait")
+        self.assertEqual(run.observe(observation,32).detail,"forced-escape")
+        self.assertEqual((run.completed,run.defeats,run.retreats),(13,0,1))
+        self.assertEqual(run.observe(observation,33).action,"wait")
+        shop_obs=Observation(shop,shop_matches={"zero":(1,1),"done":(1100,650)})
+        run.observe(shop_obs,34)
+        run.observe(shop_obs,35)
+        self.assertEqual(run.observe(shop_obs,36).action,"click")
+        run.observe(Observation(entry,(100,100)),37)
+        self.assertEqual(run.observe(Observation(entry,(100,100)),38).action,"click")
+        self.assertEqual(run.completed-run.defeats-run.retreats,12)
+        image[302:364,648:1168]=0
+        self.assertNotEqual(vision.observe(image).scene.kind,Kind.RETREAT)
+
     def test_legacy_overflow_memory_does_not_skip_daily_after_upgrade(self):
         with TemporaryDirectory() as d:
             path=Path(d)/"s.json"

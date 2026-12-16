@@ -105,6 +105,10 @@ class Vision:
         if data["templates"].get("event_option", {}).get("file") == "event_option.png":
             templates["event_option"] = replace(templates["event_option"],
                 min_light=max(60,templates["event_option"].min_light))
+        if "event_panel" in templates and "event_option" in templates:
+            templates.update(load_templates(Path(__file__).with_name("assets") / "maze_tasks", {
+                "forced_exit_message": {"file": "forced_exit_message.png",
+                    "region": [630,280,580,110], "threshold": .9, "min_light": 35}}))
         # Older local profiles only observed these Daily tabs while locked.
         # Supply the unlocked state so existing installations can open them.
         for name, x in (("disk", 478), ("unit", 632)):
@@ -182,6 +186,13 @@ class Vision:
         if type(finish_shop) is not bool:
             raise ValueError("finish_shop must be a boolean")
         shop_profile = cls._load_shop(data["shop"], templates) if "shop" in data else None
+        if "forced_exit_message" in templates:
+            scenes = [replace(scene, exclude=(*scene.exclude, "forced_exit_message"))
+                      if scene.name == "event-first" else scene for scene in scenes]
+            scenes.append(Scene("forced-escape", Kind.RETREAT,
+                ("event_panel", "event_option", "forced_exit_message"), "event_option",
+                ("final-shop", "maze-results", "maze-entry"), retry=True,
+                click_offset=(100,0), max_retries=2, retry_delay=3))
         if any(scene.kind is Kind.SHOP for scene in scenes) and not shop_profile:
             raise ValueError("shop scene requires a shop profile")
         return cls(templates, scenes, finish_shop or shop_profile is not None, shop_profile)
