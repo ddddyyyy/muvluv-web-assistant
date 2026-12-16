@@ -158,7 +158,7 @@ def task_event_point(text, image):
         return max(p[1] for p in box) < 160
     heading = "".join(t for t,s,b in lines if s>=.9 and is_heading(b))
     if "怪しい竪穴" in heading:
-        wanted = ("穴に飛び込む",)
+        return None  # Its correct choice is the already verified first button.
     elif "脱出" in heading:
         wanted = ("探索を続ける",)
     else:

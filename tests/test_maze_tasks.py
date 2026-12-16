@@ -197,15 +197,27 @@ class MazeTaskTests(unittest.TestCase):
         text.read.return_value.boxes.append([[0,200],[200,200],[200,230],[0,230]])
         self.assertIsNone(task_event_point(text,np.zeros((720,1280,3),np.uint8)))
 
+    def test_fading_event_option_waits_for_visible_control(self):
+        from muvluv_assistant.vision import Vision
+        vision=Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        fixture=Path(__file__).parent/"fixtures/maze-event-option-fade.png"
+        faded=cv2.imdecode(np.frombuffer(fixture.read_bytes(),np.uint8),0)
+        self.assertIsNone(vision.templates["event_option"].match(faded))
+        # The original fully lit control remains detectable.
+        visible=np.zeros_like(faded)
+        template=vision.templates["event_option"].image
+        h,w=template.shape
+        visible[400:400+h,590:590+w]=template
+        self.assertIsNotNone(vision.templates["event_option"].match(visible))
+
     def test_target_hole_chooses_enter_and_never_falls_back_to_leave(self):
         text=Mock()
         text.read.return_value=SimpleNamespace(txts=["怪しい竪穴","穴に飛び込む","この場を立ち去る"],
             scores=[.99]*3,boxes=[[[0,20],[200,20],[200,40],[0,40]],
                 [[0,320],[120,320],[120,350],[0,350]],[[0,430],[200,430],[200,460],[0,460]]])
-        self.assertEqual(task_event_point(text,np.zeros((720,1280,3),np.uint8)),(645.,375.))
+        self.assertIsNone(task_event_point(text,np.zeros((720,1280,3),np.uint8)))
         text.read.return_value.scores[1]=.5
-        with self.assertRaises(ValueError):
-            task_event_point(text,np.zeros((720,1280,3),np.uint8))
+        self.assertIsNone(task_event_point(text,np.zeros((720,1280,3),np.uint8)))
 
     def test_escape_event_uses_continue_instead_of_first_exit_choice(self):
         text=Mock()

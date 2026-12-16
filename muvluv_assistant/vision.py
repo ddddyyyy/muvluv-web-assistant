@@ -102,6 +102,9 @@ class Vision:
             if data["templates"].get(name, {}).get("file") == "daily_buy_mark.png":
                 templates[name] = replace(templates[name],
                     region=(494 if index % 2 == 0 else 1017, (197,329,461)[index//2], 203,57))
+        if data["templates"].get("event_option", {}).get("file") == "event_option.png":
+            templates["event_option"] = replace(templates["event_option"],
+                min_light=max(60,templates["event_option"].min_light))
         # Older local profiles only observed these Daily tabs while locked.
         # Supply the unlocked state so existing installations can open them.
         for name, x in (("disk", 478), ("unit", 632)):

@@ -373,11 +373,15 @@ def run_maze(
                 if run.skip_shop and not task_state.overflow:
                     run.shop = None
                 run.skip_shop = task_state.overflow
-            if (unlock_relics and observation.scene and observation.scene.name == "event-first"):
+            if (unlock_relics and observation.scene and observation.scene.name == "event-first"
+                    and run.previous == observation.scene and observation.point is not None):
                 try:
                     point = task_event_point(text, last_frame.image)
                 except ValueError as exc:
-                    raise CanvasUnavailable(str(exc)) from exc
+                    # An option can fade while its title remains readable.
+                    # Let the normal confirmation deadline handle the transition.
+                    observation = replace(observation, scene=None, point=None, detail=str(exc))
+                    point = None
                 if point is not None:
                     observation = replace(observation, point=point)
             if (unlock_relics and observation.scene and observation.scene.kind is Kind.SHOP
