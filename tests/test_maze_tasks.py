@@ -116,6 +116,30 @@ class MazeTaskTests(unittest.TestCase):
         self.assertIsNone(vision.templates["buy_0"].match(disabled))
         self.assertIsNotNone(vision.templates["grey_0"].match(disabled))
 
+    def test_item_detail_closes_then_pending_shop_accepts_lobby(self):
+        from muvluv_assistant.vision import Vision
+        vision=Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        f=Path(__file__).parent/"fixtures/notice-item-detail.png"
+        image=cv2.imdecode(np.frombuffer(f.read_bytes(),np.uint8),1)
+        popup=vision.observe(image)
+        self.assertEqual(popup.scene.name,"common-notice")
+        self.assertEqual(popup.point,(949.5,60.))
+        shop=Scene("final-shop",Kind.SHOP,(),following=("entry",))
+        entry=Scene("entry",Kind.ENTRY,(),"prepare",("ready",))
+        run=MazeRun(99)
+        run.phase=Kind.RETURN
+        run.completed=7
+        run.pending=shop
+        run.deadline=30
+        self.assertEqual(run.observe(popup,60).action,"wait")
+        self.assertEqual(run.observe(popup,61).action,"click")
+        self.assertEqual(run.observe(Observation(entry,(100,100)),62).action,"wait")
+        result=run.observe(Observation(entry,(100,100)),63)
+        self.assertEqual((result.action,result.detail),("click","entry"))
+        self.assertEqual(run.completed,7)
+        image[28:95,500:800]=0
+        self.assertIsNone(vision.notices.observe(image))
+
     def test_legacy_overflow_memory_does_not_skip_daily_after_upgrade(self):
         with TemporaryDirectory() as d:
             path=Path(d)/"s.json"

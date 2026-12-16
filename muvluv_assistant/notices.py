@@ -9,7 +9,7 @@ import numpy as np
 class NoticeVision:
     def __init__(self, directory: Path = Path(".local/common-popups")):
         self.templates = {}
-        for name in ("confirmation", "achievement", "close", "level_up", "rank_label", "sale_heading", "sale_close"):
+        for name in ("confirmation", "achievement", "item_detail", "close", "level_up", "rank_label", "sale_heading", "sale_close"):
             path = directory / f"{name}.png"
             if directory == Path(".local/common-popups") and not path.is_file():
                 path = Path(__file__).with_name("assets") / "defaults/notices" / f"{name}.png"
@@ -53,7 +53,7 @@ class NoticeVision:
             return None
         # Confirm a recognized heading at the same height and an opaque body.
         heading = gray[max(0,y-8):y+h+8, 540:740]
-        titles = [self.templates[name] for name in ("confirmation", "achievement") if name in self.templates]
+        titles = [self.templates[name] for name in ("confirmation", "achievement", "item_detail") if name in self.templates]
         if not any(float(cv2.matchTemplate(heading, title, cv2.TM_CCOEFF_NORMED).max()) >= 0.88 for title in titles):
             return None
         if gray[y+h+25:y+h+55, 500:780].mean() < 190:
