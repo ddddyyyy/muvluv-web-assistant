@@ -13,6 +13,7 @@ jobs:
         os: [windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     env:
+      PYTHONUTF8: "1"
       QT_QPA_PLATFORM: offscreen
       MUVLUV_TEST_GUI: '1'
     steps:

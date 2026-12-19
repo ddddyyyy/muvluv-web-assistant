@@ -39,7 +39,10 @@ class ReleaseReadinessTests(unittest.TestCase):
             self.assertEqual(manifests,[assets/'maze/manifest.toml'])
             Vision.load(manifests[0])
             TrainingVision.load(assets/'training/manifest.toml')
-            self.assertEqual(len(NoticeVision().templates),7)
+            self.assertTrue({
+                'confirmation', 'achievement', 'item_detail', 'close',
+                'level_up', 'rank_label', 'sale_heading', 'sale_close',
+            } <= NoticeVision().templates.keys())
         for manifest in assets.rglob('*.toml'):
             text=manifest.read_text(encoding='utf-8')
             self.assertNotIn('C:/Users/',text)
