@@ -53,7 +53,12 @@ class TrainingVision:
     @classmethod
     def load(cls, manifest: Path) -> "TrainingVision":
         with manifest.open("rb") as file:
-            return cls(load_templates(manifest.parent, tomllib.load(file)["templates"]))
+            templates = load_templates(manifest.parent, tomllib.load(file)["templates"])
+        templates.update(load_templates(Path(__file__).with_name("assets") / "defaults/training", {
+            "victory_wide": {"file": "victory_wide.png", "region": [840,0,310,65], "threshold": .9, "min_light": 125},
+            "victory_rank": {"file": "victory_rank.png", "region": [425,315,200,65], "threshold": .9, "min_light": 125},
+        }))
+        return cls(templates)
 
     def observe(self, frame: np.ndarray) -> TrainingScreen:
         if frame.shape[:2] != (HEIGHT, WIDTH):
@@ -62,6 +67,9 @@ class TrainingVision:
             return TrainingScreen("notice", point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
+        if (matches.get("victory") is None and matches.get("victory_wide") is not None
+                and matches.get("victory_rank") is not None):
+            matches["victory"] = matches["victory_wide"]
         kinds = [kind for kind, anchors in SCREENS.items() if all(matches[name] for name in anchors)]
         if len(kinds) != 1:
             return TrainingScreen("unknown")

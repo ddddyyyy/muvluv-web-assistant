@@ -13,3 +13,5 @@ These UI pixels originate from the game and retain their respective rights holde
 - notice-item-detail.png 仅保留物品详情弹窗标题、关闭按钮和正文识别区域，屏蔽账号及物品数量区域。标题素材来自同一真实游戏截图，UI 权利归原权利人。
 
 - maze-forced-exit.png 保留脱出结果的标题、正文、按钮轮廓，其余清空，用于区分脱出结果和可继续的事件选择。
+
+- training-wide-victory.png 仅保留胜利标题局部、指挥官等级标题、下一步按钮，移除人物、账号等级和物品数量。游戏UI权利归原权利人。

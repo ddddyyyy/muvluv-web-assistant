@@ -163,3 +163,28 @@ class TrainingRunTest(unittest.TestCase):
         self.assertIsNone(stable(menu))
         self.assertEqual(run.results, {"cute": "locked", "smart": "defeat"})
         self.assertEqual(stable(menu).point, (20, 20))
+
+class WideVictoryTests(unittest.TestCase):
+    def test_notification_then_wide_victory_continues_once(self):
+        from pathlib import Path
+        import cv2
+        import numpy as np
+        from muvluv_assistant.training import TrainingVision
+        vision=TrainingVision.load(Path('muvluv_assistant/assets/defaults/training/manifest.toml'))
+        image=cv2.imdecode(np.frombuffer((Path(__file__).parent/'fixtures/training-wide-victory.png').read_bytes(),np.uint8),1)
+        screen=vision.observe(image)
+        self.assertEqual(screen.name,'victory')
+        run=TrainingRun(('cute',),0)
+        run.phase='battle'
+        run.deadline=240
+        notice=TrainingScreen('notice',(950,60))
+        run.observe(notice,1)
+        run.observe(notice,2)
+        run.observe(screen,3)
+        click=run.observe(screen,4)
+        self.assertEqual(click.detail,'victory, continue to next stage')
+        self.assertEqual(run.victories,1)
+        run.observe(screen,5)
+        self.assertEqual(run.victories,1)
+        image[330:359,443:601]=0
+        self.assertEqual(vision.observe(image).name,'unknown')
