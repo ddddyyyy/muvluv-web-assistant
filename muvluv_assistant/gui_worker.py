@@ -135,12 +135,17 @@ def serve(arguments: list[str]) -> int:
     # All gameplay inputs share this entry point. Cancellation is checked again
     # immediately before delegating to its geometry and hit-test validation.
     original_click = GameBrowser.click
+    original_scroll = GameBrowser.scroll
     original_capture = GameBrowser.capture
     original_wait = Page.wait_for_timeout
 
     def click(self, *args, **kwargs):
         check_cancel()
         return original_click(self, *args, **kwargs)
+
+    def scroll(self, *args, **kwargs):
+        check_cancel()
+        return original_scroll(self, *args, **kwargs)
 
     def capture(self, *args, **kwargs):
         check_cancel()
@@ -156,6 +161,7 @@ def serve(arguments: list[str]) -> int:
         check_cancel()
 
     GameBrowser.click = click
+    GameBrowser.scroll = scroll
     GameBrowser.capture = capture
     Page.wait_for_timeout = wait
     try:

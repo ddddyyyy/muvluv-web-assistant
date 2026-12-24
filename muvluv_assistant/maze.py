@@ -63,7 +63,7 @@ class Observation:
 
 @dataclass(frozen=True)
 class Decision:
-    action: Literal["wait", "click", "stop", "done"]
+    action: Literal["wait", "click", "scroll-up", "scroll-down", "stop", "done"]
     detail: str = ""
     point: Point | None = None
 
@@ -222,10 +222,10 @@ class MazeRun:
                 self.overflow_detected = self.skip_shop = True
             click = self._click(scene, now)
             return Decision(click.action, action.name, action.point)
-        if action.kind in ("tab", "buy", "multiplier"):
+        if action.kind in ("tab", "buy", "multiplier", "scroll-up", "scroll-down"):
             self.deadline = now + scene.timeout
             self.shop_wait = ""
-            return Decision("click", action.name, action.point)
+            return Decision(action.kind if action.kind in ("scroll-up", "scroll-down") else "click", action.name, action.point)
         if action.kind == "stop":
             return Decision("stop", action.name)
         self.shop_wait = action.name

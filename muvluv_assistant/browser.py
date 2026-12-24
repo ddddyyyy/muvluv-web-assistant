@@ -347,6 +347,15 @@ class GameBrowser:
         self.page.mouse.move(left + 3, top + height / 2)
 
     def click(self, frame: Frame, point: tuple[float, float], *, hold_ms: int = 0) -> None:
+        x, y = self._verified_pointer(frame, point)
+        self.page.mouse.click(x, y, delay=hold_ms)
+
+    def scroll(self, frame: Frame, point: tuple[float, float], delta: int) -> None:
+        x, y = self._verified_pointer(frame, point)
+        self.page.mouse.move(x, y)
+        self.page.mouse.wheel(0, delta)
+
+    def _verified_pointer(self, frame: Frame, point: tuple[float, float]) -> tuple[float, float]:
         canvas, owner = self._canvas()
         if frame.document != owner.evaluate("() => performance.timeOrigin"):
             raise CanvasUnavailable("game canvas reloaded after capture")
@@ -365,7 +374,7 @@ class GameBrowser:
             raise CanvasLayoutChanged("canvas moved during click verification")
         if frame.document != owner.evaluate("() => performance.timeOrigin"):
             raise CanvasUnavailable("canvas reloaded during click verification")
-        self.page.mouse.click(x, y, delay=hold_ms)
+        return x, y
 
 
 def find_ready_game(pages: list[Page], game_url: str = GAME_URL) -> GameBrowser | None:

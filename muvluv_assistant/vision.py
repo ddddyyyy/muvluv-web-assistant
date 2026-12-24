@@ -297,6 +297,38 @@ class Vision:
                 candidates.append((x + width / 2, y + height / 2))
         return candidates[0] if len(candidates) == 1 else None
 
+    def _scrollable_artifact(self, frame, gray, matches):
+        # The scrollbar thumb is a narrow, continuous cyan strip at the list edge.
+        blue, green, red = frame[157:607, 1246:1251].transpose(2, 0, 1)
+        rows = np.flatnonzero(((blue > 200) & (green > 105) & (green < 205) & (red < 65)).sum(axis=1) >= 3)
+        if rows.size < 30 or rows[-1] - rows[0] + 1 != rows.size:
+            return
+        matches["artifact_scroll_thumb"] = (float(rows[0] + 157), float(rows[-1] + 157))
+        candidates = []
+        for marker in ("upgrade_0", "invest_0"):
+            if marker not in self.templates:
+                continue
+            template = self.templates[marker]
+            for left in (490, 1011):
+                area = gray[159:604, left:left + 209]
+                height, width = template.image.shape
+                if height > area.shape[0] or width > area.shape[1]:
+                    continue
+                scores = cv2.matchTemplate(area, template.image, cv2.TM_CCOEFF_NORMED)
+                integral = cv2.integral(area)
+                light = (integral[height:, width:] - integral[:-height, width:]
+                         - integral[height:, :-width] + integral[:-height, :-width]) / (height * width)
+                visible = (scores >= template.threshold) & (light >= template.min_light) & (light <= template.max_light)
+                candidate_rows = np.flatnonzero(visible.any(axis=1))
+                if candidate_rows.size:
+                    top = int(candidate_rows[0])
+                    # Choose the strongest fit near the topmost visible button.
+                    end = top + height // 2 + 1
+                    _, _, _, (x, y) = cv2.minMaxLoc(np.where(visible[top:end], scores[top:end], -1))
+                    candidates.append((left + x + width / 2, 159 + top + y + height / 2))
+        if candidates:
+            matches["artifact_visible_purchase"] = min(candidates, key=lambda point: (point[1], point[0]))
+
     def observe(self, frame: np.ndarray, floor: str | None = None) -> Observation:
         if frame.shape[:2] != (HEIGHT, WIDTH):
             raise ValueError("frame must be normalized to 1280x720")
@@ -348,6 +380,8 @@ class Vision:
             if point := self.rest_route.choose(frame):
                 return Observation(Scene("route-priority-choice", Kind.POPUP, ()), point)
         if scene.kind is Kind.SHOP:
+            if matches.get("artifact_on") is not None:
+                self._scrollable_artifact(frame, gray, matches)
             return Observation(scene, shop_matches=matches)
         point = matches.get(scene.click) if scene.click else None
         if point is not None:

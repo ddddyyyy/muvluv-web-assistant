@@ -401,6 +401,14 @@ def run_maze(
                     run.previous = None
                     continue
                 print(f"{next_run.completed}/{round_label}{area_label} click {decision.detail}", flush=True)
+            elif decision.action in ("scroll-up", "scroll-down"):
+                assert decision.point is not None
+                try:
+                    browser.scroll(last_frame, decision.point, 220 if decision.action == "scroll-down" else -220)
+                except (CanvasLayoutChanged, CanvasNotReady):
+                    run.previous = None
+                    continue
+                print(f"{next_run.completed}/{round_label}{area_label} {decision.action} {decision.detail}", flush=True)
             if next_run.completed > run.completed:
                 floor_checked = False
             run = next_run

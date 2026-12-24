@@ -110,6 +110,9 @@ class ShopSweep:
         self.quota_page = None
         self.insufficient_pages = set()
         self.last_buy_page = None
+        self.artifact_scanning = False
+        self.scroll_from = None
+        self.scroll_attempts = 0
 
     def observe(self, matches: Matches, now: float) -> ShopAction:
         if matches[self.profile.zero] is not None:
@@ -176,11 +179,19 @@ class ShopSweep:
                     self.tab_retries = 0
                 return action
             else:
-                action = self._purchase(page, matches, now)
+                if page.name.startswith("artifact_") and (
+                    self.artifact_scanning or self.scroll_from is not None or matches.get("artifact_scroll_thumb")
+                ):
+                    action = self._scan_artifact(page, matches, now)
+                else:
+                    action = self._purchase(page, matches, now)
                 if action is not None:
                     confirmed = self._confirm(action, now)
                     if confirmed.kind == "buy":
                         self.last_buy_page = page.name
+                    elif confirmed.kind in ("scroll-up", "scroll-down"):
+                        self.scroll_from = matches["artifact_scroll_thumb"][0]
+                        self.scroll_attempts += 1
                     return confirmed
             # Require two matching frames before leaving a locked or exhausted page.
             action = self._confirm(ShopAction("next", f"{page.name} exhausted"), now)
@@ -188,11 +199,38 @@ class ShopSweep:
                 return action
             self.index += 1
             self.unmarked_since = None
+            self.artifact_scanning = False
+            self.scroll_from = None
+            self.scroll_attempts = 0
         if self.profile.daily_only:
             full = all(page.name in self.full_pages for page in self.profile.pages)
             return self._confirm(ShopAction("finish", "daily fully purchased" if full else
                 "daily unavailable; retry next round", matches.get(self.profile.done)), now)
         return ShopAction("stop", "shop exhausted but ore is not zero")
+
+    def _scan_artifact(self, page, matches, now):
+        thumb = matches.get("artifact_scroll_thumb")
+        if thumb is None:
+            return ShopAction("wait", f"waiting for scrollbar in {page.name}")
+        if self.scroll_from is not None:
+            if abs(thumb[0] - self.scroll_from) >= 2:
+                self.scroll_from = None
+                self.scroll_attempts = 0
+                self.last_action = None
+                return ShopAction("wait", f"confirm scrolled list in {page.name}")
+            if now < self.next_click:
+                return ShopAction("wait", f"waiting for list to scroll in {page.name}")
+            if self.scroll_attempts >= 3:
+                return ShopAction("stop", f"artifact list did not scroll in {page.name}")
+        if not self.artifact_scanning and thumb[0] <= 163:
+            self.artifact_scanning = True
+        point = matches.get("artifact_visible_purchase")
+        if self.artifact_scanning and self.scroll_from is None and point is not None:
+            return ShopAction("buy", f"buy or upgrade in {page.name}", point)
+        if self.artifact_scanning and self.scroll_from is None and thumb[1] >= 599:
+            return None
+        return ShopAction("scroll-down" if self.artifact_scanning else "scroll-up",
+                          f"scan more items in {page.name}", (850., 380.))
 
     def _purchase(self, page: ShopPage, matches: Matches, now: float) -> ShopAction | None:
         if self.profile.daily_only:

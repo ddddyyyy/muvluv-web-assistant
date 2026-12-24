@@ -15,3 +15,5 @@ These UI pixels originate from the game and retain their respective rights holde
 - maze-forced-exit.png 保留脱出结果的标题、正文、按钮轮廓，其余清空，用于区分脱出结果和可继续的事件选择。
 
 - training-wide-victory.png 仅保留胜利标题局部、指挥官等级标题、下一步按钮，移除人物、账号等级和物品数量。游戏UI权利归原权利人。
+
+- shop-artifact-scroll.png 保留圣遗物结算页的按钮列和滚动条，用于复现固定五格扫描漏掉第六格投入按钮。

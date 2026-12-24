@@ -240,3 +240,32 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(run.observe(observation, 6).point, (10, 20))
         run.observe(Observation(entry, (10, 20)), 7)
         self.assertEqual(run.observe(Observation(entry, (10, 20)), 8).action, "done")
+
+
+class ScrollableArtifactTests(unittest.TestCase):
+    def test_visible_sixth_slot_then_scan_to_bottom(self):
+        import cv2
+        import numpy as np
+        from pathlib import Path
+        from muvluv_assistant.vision import Vision
+
+        fixture = Path(__file__).parent / "fixtures/shop-artifact-scroll.png"
+        frame = cv2.imdecode(np.frombuffer(fixture.read_bytes(), np.uint8), 1)
+        vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        page = next(page for page in vision.shop_profile.pages if page.name == "artifact_energy")
+        sweep = ShopSweep(ShopProfile((page,), "ore_zero", "shop_done"))
+        matches = {"artifact_on": (1, 1), "energy_on": (1, 1), "ore_zero": None, "shop_done": (1100, 650)}
+        vision._scrollable_artifact(frame, cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), matches)
+        self.assertEqual(sweep.observe(matches, 0).kind, "wait")
+        action = sweep.observe(matches, 1)
+        self.assertEqual(action.kind, "buy")
+        self.assertAlmostEqual(action.point[0], 1116.5, delta=2)
+        self.assertAlmostEqual(action.point[1], 483.5, delta=2)
+        matches.pop("artifact_visible_purchase")
+        self.assertEqual(sweep.observe(matches, 2).kind, "wait")
+        self.assertEqual(sweep.observe(matches, 3).kind, "scroll-down")
+        self.assertEqual(sweep.observe(matches, 3.5).kind, "wait")
+        matches["artifact_scroll_thumb"] = (223., 603.)
+        self.assertEqual(sweep.observe(matches, 4).kind, "wait")
+        self.assertEqual(sweep.observe(matches, 5).kind, "wait")
+        self.assertEqual(sweep.observe(matches, 6).kind, "stop")
