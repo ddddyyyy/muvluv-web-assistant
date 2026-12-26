@@ -91,6 +91,7 @@ class MazeRun:
         self.floor: str | None = None
         self.phase = Kind.READY
         self.pending: Scene | None = None
+        self.waiting_for_battle = False
         self.deadline: float | None = None
         self.round_deadline: float | None = None
         self.retries = 0
@@ -269,6 +270,12 @@ class MazeRun:
             self.retries = 0
             self.retry_at = None
             return None
+        if (stable and scene and scene.kind is Kind.WAIT and scene.name == "battle"
+                and not self.waiting_for_battle):
+            skip = self.scenes.get("battle-skip")
+            if skip and self._reachable_after_pending(skip):
+                self.deadline = max(self.deadline, now + skip.timeout)
+                self.waiting_for_battle = True
         # An unexpected non-wait scene means something went wrong (not a transient animation).
         if stable and scene and scene != pending and scene.kind is not Kind.WAIT:
             return Decision("stop", f"unexpected transition: {pending.name} -> {scene.name}")
@@ -291,6 +298,7 @@ class MazeRun:
 
     def _click(self, scene: Scene, now: float) -> Decision:
         self.pending = scene
+        self.waiting_for_battle = False
         self.deadline = now + scene.timeout
         if scene.retry:
             delay = scene.retry_delay if scene.retry_delay is not None else scene.timeout

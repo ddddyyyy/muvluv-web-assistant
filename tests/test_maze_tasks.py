@@ -1,5 +1,6 @@
 import unittest
 from datetime import date, timedelta
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -281,3 +282,31 @@ class MazeTaskTests(unittest.TestCase):
         point=task_event_point(text,np.zeros((720,1280,3),np.uint8))
         self.assertEqual(point,(645.,485.))
         self.assertTrue(all(type(value) is float for value in point))
+
+
+class MazeEventBattleTests(unittest.TestCase):
+    def test_event_boss_can_be_skipped_after_original_event_deadline(self):
+        from muvluv_assistant.vision import Vision
+        vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        fixture = Path(__file__).parent / "fixtures/maze-event-boss-skip.png"
+        frame = cv2.imdecode(np.frombuffer(fixture.read_bytes(), np.uint8), 1)
+        actionable = vision.observe(frame)
+        self.assertEqual(actionable.scene.name, "battle-skip")
+        self.assertEqual(actionable.point, (1201.5, 66.5))
+        waiting_frame = frame.copy()
+        waiting_frame[46:88, 1130:1270] = 0
+        waiting = vision.observe(waiting_frame)
+        self.assertEqual(waiting.scene.name, "battle")
+        run = MazeRun(99, scenes=tuple(vision.scenes))
+        run.phase = Kind.STEP
+        run.pending = run.scenes["event-result"]
+        run.deadline = 30
+        run.observe(waiting, 28)
+        self.assertEqual(run.observe(waiting, 29).action, "wait")
+        self.assertEqual(run.deadline, 269)
+        self.assertEqual(run.observe(waiting, 31).action, "wait")
+        self.assertEqual(run.deadline, 269)
+        stopped = deepcopy(run)
+        self.assertEqual(stopped.observe(waiting, 269).action, "stop")
+        self.assertEqual(run.observe(actionable, 32).action, "wait")
+        self.assertEqual(run.observe(actionable, 33).detail, "battle-skip")

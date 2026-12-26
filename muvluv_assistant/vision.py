@@ -105,6 +105,10 @@ class Vision:
         if data["templates"].get("event_option", {}).get("file") == "event_option.png":
             templates["event_option"] = replace(templates["event_option"],
                 min_light=max(60,templates["event_option"].min_light))
+        if "battle_skip" in templates:
+            templates.update(load_templates(Path(__file__).with_name("assets") / "maze_tasks", {
+                "boss_skip": {"file": "boss_skip.png", "region": [1155,46,96,41],
+                              "threshold": .92, "min_light": 115}}))
         if "event_panel" in templates and "event_option" in templates:
             templates.update(load_templates(Path(__file__).with_name("assets") / "maze_tasks", {
                 "forced_exit_message": {"file": "forced_exit_message.png",
@@ -336,6 +340,11 @@ class Vision:
             return Observation(Scene("common-notice", Kind.POPUP, ()), point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
+        if matches.get("battle_display") and not matches.get("battle_skip") and matches.get("boss_skip"):
+            x, y = map(round, matches["boss_skip"])
+            blue, green, red = frame[y-6:y+6, x-45:x-32].mean(axis=(0, 1))
+            if blue - red >= 30 and green - red >= 25:
+                matches["battle_skip"] = matches["boss_skip"]
         if "shop_multiplier_toggle" in matches and matches["shop_multiplier_toggle"] is None:
             matches["shop_multiplier_toggle"] = matches.get("shop_multiplier_toggle_alternate")
         if "shop_multiplier_max" in matches and matches["shop_multiplier_max"] is None:

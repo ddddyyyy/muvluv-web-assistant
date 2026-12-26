@@ -17,3 +17,5 @@ These UI pixels originate from the game and retain their respective rights holde
 - training-wide-victory.png 仅保留胜利标题局部、指挥官等级标题、下一步按钮，移除人物、账号等级和物品数量。游戏UI权利归原权利人。
 
 - shop-artifact-scroll.png 保留圣遗物结算页的按钮列和滚动条，用于复现固定五格扫描漏掉第六格投入按钮。
+
+- maze-event-boss-skip.png 保留真实事件 Boss 战的右上角战斗控制区域，用于验证 SKIP 与战斗等待期限。
