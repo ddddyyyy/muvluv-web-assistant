@@ -310,3 +310,15 @@ class MazeEventBattleTests(unittest.TestCase):
         self.assertEqual(stopped.observe(waiting, 269).action, "stop")
         self.assertEqual(run.observe(actionable, 32).action, "wait")
         self.assertEqual(run.observe(actionable, 33).detail, "battle-skip")
+
+    def test_event_battle_controls_confirm_hud_when_turn_title_is_unreadable(self):
+        from muvluv_assistant.vision import Vision
+        vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        fixture = Path(__file__).parent / "fixtures/maze-event-battle-bright.png"
+        frame = cv2.imdecode(np.frombuffer(fixture.read_bytes(), np.uint8), 1)
+        self.assertIsNone(vision.templates["battle_display"].match(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)))
+        observation = vision.observe(frame)
+        self.assertEqual(observation.scene.name, "battle-skip")
+        self.assertEqual(observation.point, (1201.5, 66.5))
+        frame[41:90,1078:1125] = 0
+        self.assertIsNone(vision.observe(frame).scene)

@@ -106,6 +106,9 @@ class Vision:
             templates["event_option"] = replace(templates["event_option"],
                 min_light=max(60,templates["event_option"].min_light))
         if "battle_skip" in templates:
+            templates.update(load_templates(Path(__file__).with_name("assets") / "defaults/training", {
+                "battle_pause": {"file": "pause.png", "region": [1078,41,47,49],
+                                 "threshold": .85, "min_light": 60}}))
             templates.update(load_templates(Path(__file__).with_name("assets") / "maze_tasks", {
                 "boss_skip": {"file": "boss_skip.png", "region": [1155,46,96,41],
                               "threshold": .92, "min_light": 115}}))
@@ -340,6 +343,10 @@ class Vision:
             return Observation(Scene("common-notice", Kind.POPUP, ()), point)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
+        if not matches.get("battle_display") and matches.get("battle_pause") and matches.get("boss_skip"):
+            # Two separate combat controls confirm the HUD when the translucent
+            # TURN title blends into the arena background.
+            matches["battle_display"] = matches["battle_pause"]
         if matches.get("battle_display") and not matches.get("battle_skip") and matches.get("boss_skip"):
             x, y = map(round, matches["boss_skip"])
             blue, green, red = frame[y-6:y+6, x-45:x-32].mean(axis=(0, 1))

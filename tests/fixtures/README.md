@@ -19,3 +19,5 @@ These UI pixels originate from the game and retain their respective rights holde
 - shop-artifact-scroll.png 保留圣遗物结算页的按钮列和滚动条，用于复现固定五格扫描漏掉第六格投入按钮。
 
 - maze-event-boss-skip.png 保留真实事件 Boss 战的右上角战斗控制区域，用于验证 SKIP 与战斗等待期限。
+
+- maze-event-battle-bright.png 保留事件战斗右上角 HUD，验证浅色背景上的 TURN 标题漏识别时可用双控件确认。
