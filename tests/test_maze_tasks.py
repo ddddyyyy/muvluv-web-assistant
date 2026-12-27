@@ -322,3 +322,30 @@ class MazeEventBattleTests(unittest.TestCase):
         self.assertEqual(observation.point, (1201.5, 66.5))
         frame[41:90,1078:1125] = 0
         self.assertIsNone(vision.observe(frame).scene)
+
+
+class MazeCraftSkipTests(unittest.TestCase):
+    def test_craft_after_route_selection_uses_exit_and_returns_to_route(self):
+        from muvluv_assistant.vision import Vision
+
+        vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        fixture = Path(__file__).parent / "fixtures/maze-craft-skip.png"
+        frame = cv2.imdecode(np.frombuffer(fixture.read_bytes(), np.uint8), 1)
+        craft = vision.observe(frame)
+        self.assertEqual(craft.scene.name, "craft-skip")
+        self.assertEqual(craft.point, (968., 649.5))
+        run = MazeRun(99, scenes=tuple(vision.scenes))
+        run.phase = Kind.STEP
+        route = run.scenes["route-confirm-default"]
+        run.pending = route
+        run.deadline = 30
+        self.assertEqual(run.observe(craft, 1).action, "wait")
+        decision = run.observe(craft, 2)
+        self.assertEqual((decision.action, decision.detail), ("click", "craft-skip"))
+        route_observation = Observation(route, (1150., 659.))
+        self.assertEqual(run.observe(route_observation, 3).action, "wait")
+        self.assertEqual(run.observe(route_observation, 4).detail, "route-confirm-default")
+        self.assertEqual(run.completed, 0)
+
+        frame[28:70, 554:727] = 0
+        self.assertIsNone(vision.observe(frame).scene)

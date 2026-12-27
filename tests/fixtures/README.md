@@ -21,3 +21,5 @@ These UI pixels originate from the game and retain their respective rights holde
 - maze-event-boss-skip.png 保留真实事件 Boss 战的右上角战斗控制区域，用于验证 SKIP 与战斗等待期限。
 
 - maze-event-battle-bright.png 保留事件战斗右上角 HUD，验证浅色背景上的 TURN 标题漏识别时可用双控件确认。
+
+- maze-craft-skip.png 仅保留制作页标题及结束按钮的识别区域，用于回放路由到制作后跳过的流程。

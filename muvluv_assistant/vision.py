@@ -181,6 +181,16 @@ class Vision:
                 retry_delay=(float(spec["retry_delay"]) if "retry_delay" in spec
                              else 2.5 if continuation and retry else None),
             ))
+        route = next((scene for scene in scenes if scene.name == "route-confirm-default"), None)
+        if route is not None and not any(scene.name == "craft-skip" for scene in scenes):
+            templates.update(load_templates(Path(__file__).with_name("assets") / "maze_tasks", {
+                "craft_title": {"file": "craft_title.png", "region": [540,16,199,66], "threshold": .92},
+                "craft_exit": {"file": "craft_exit.png", "region": [878,620,174,55],
+                               "threshold": .92, "min_light": 150},
+            }))
+            scenes[scenes.index(route)] = replace(route, following=(*route.following, "craft-skip"))
+            scenes.append(Scene("craft-skip", Kind.STEP, ("craft_title", "craft_exit"), "craft_exit",
+                                (route.name, *route.following), retry=True, max_retries=2, retry_delay=3))
         names = {scene.name for scene in scenes}
         if len(names) != len(scenes):
             raise ValueError("scene IDs must be unique")
