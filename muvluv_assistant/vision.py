@@ -205,11 +205,19 @@ class Vision:
         shop_profile = cls._load_shop(data["shop"], templates) if "shop" in data else None
         if "forced_exit_message" in templates:
             scenes = [replace(scene, exclude=(*scene.exclude, "forced_exit_message"))
-                      if scene.name == "event-first" else scene for scene in scenes]
+                      if scene.name == "event-first" or (scene.name == "event-result" and "event_next" in templates)
+                      else scene for scene in scenes]
+            retreat_following = ("final-shop", "maze-results", "maze-entry")
+            has_exit_result = "event_next" in templates
             scenes.append(Scene("forced-escape", Kind.RETREAT,
                 ("event_panel", "event_option", "forced_exit_message"), "event_option",
-                ("final-shop", "maze-results", "maze-entry"), retry=True,
-                click_offset=(100,0), max_retries=2, retry_delay=3))
+                (("forced-escape-result",) if has_exit_result else ()) + retreat_following,
+                retry=True, click_offset=(100, 0),
+                exclude=("event_next",) if has_exit_result else (), max_retries=2, retry_delay=3))
+            if has_exit_result:
+                scenes.append(Scene("forced-escape-result", Kind.RETREAT,
+                    ("event_panel", "event_next", "forced_exit_message"), "event_next",
+                    retreat_following, retry=True, max_retries=2, retry_delay=3))
         if any(scene.kind is Kind.SHOP for scene in scenes) and not shop_profile:
             raise ValueError("shop scene requires a shop profile")
         return cls(templates, scenes, finish_shop or shop_profile is not None, shop_profile)

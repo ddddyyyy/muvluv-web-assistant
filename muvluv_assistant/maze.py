@@ -186,6 +186,8 @@ class MazeRun:
             elif self.phase is not Kind.RETURN or (
                 scene != self.settlement
                 and not (scene.kind is Kind.RESULTS and self.settlement and self.settlement.kind in (Kind.DEFEAT, Kind.RETREAT))
+                and not (scene.kind is Kind.RETREAT and self.settlement
+                         and self.settlement.kind is Kind.RETREAT and scene.name in self.settlement.following)
             ):
                 return Decision("stop", f"unexpected {scene.kind.value} during {self.phase.value}")
         elif scene.kind is Kind.READY and self.phase in (Kind.READY, Kind.RETURN):
