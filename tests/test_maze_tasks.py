@@ -333,6 +333,42 @@ class MazeEventBattleTests(unittest.TestCase):
 
 
 class MazeCraftSkipTests(unittest.TestCase):
+    def test_craft_confirmation_only_accepts_right_ok_after_exit(self):
+        from muvluv_assistant.vision import Vision
+
+        vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        fixture = Path(__file__).parent / "fixtures/maze-craft-skip.png"
+        frame = cv2.imdecode(np.frombuffer(fixture.read_bytes(), np.uint8), 1)
+        craft = vision.observe(frame)
+        # Reconstruct a two-button dialog from the game's shared controls.
+        frame //= 2
+        frame[195:585, 300:980] = 235
+        for marker, x, y in ((vision.notices.templates["confirmation"], 640, 163),
+                             (vision.notices.templates["close"], 950, 163),
+                             (vision.craft_ok.image, 753, 546)):
+            h, w = marker.shape
+            frame[y-h//2:y-h//2+h, x-w//2:x-w//2+w] = marker[:, :, None]
+        dialog = vision.observe(frame)
+        self.assertEqual(dialog.scene.name, "common-notice")
+        self.assertEqual(dialog.craft_exit_ok, (753.5, 546.))
+        run = MazeRun(99, scenes=tuple(vision.scenes))
+        run.phase = Kind.STEP
+        run.observe(dialog, 1)
+        self.assertEqual(run.observe(dialog, 2).point, dialog.point)
+        run.observe(craft, 3)
+        self.assertEqual(run.observe(craft, 4).detail, "craft-skip")
+        self.assertEqual(run.observe(dialog, 5).action, "wait")
+        decision = run.observe(dialog, 6)
+        self.assertEqual((decision.detail, decision.point), ("craft-exit-confirm", dialog.craft_exit_ok))
+        route = Observation(run.scenes["route-confirm-default"], (1150., 659.))
+        run.observe(route, 7)
+        self.assertEqual(run.observe(route, 8).detail, "route-confirm-default")
+        self.assertEqual(run.completed, 0)
+        for region in (np.s_[620:675, 878:1052], np.s_[510:580, 700:820], np.s_[16:82, 540:739]):
+            other = frame.copy()
+            other[region] = 0
+            self.assertIsNone(vision.observe(other).craft_exit_ok)
+
     def test_craft_after_route_selection_uses_exit_and_returns_to_route(self):
         from muvluv_assistant.vision import Vision
 

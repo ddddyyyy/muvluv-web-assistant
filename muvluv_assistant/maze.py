@@ -59,6 +59,7 @@ class Observation:
     point: Point | None = None
     detail: str = ""
     shop_matches: Matches | None = None
+    craft_exit_ok: Point | None = None
 
 
 @dataclass(frozen=True)
@@ -113,6 +114,9 @@ class MazeRun:
         return decision
 
     def _observe(self, observation: Observation, now: float) -> Decision:
+        if (self.pending and self.pending.name == "craft-skip" and observation.craft_exit_ok
+                and observation.scene and observation.scene.name == "common-notice"):
+            observation = Observation(Scene("craft-exit-confirm", Kind.POPUP, ()), observation.craft_exit_ok)
         scene = observation.scene
         stable = scene is not None and self.previous == scene
         self.previous = scene

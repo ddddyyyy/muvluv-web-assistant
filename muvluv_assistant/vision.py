@@ -86,6 +86,10 @@ class Vision:
     ):
         self.templates = templates
         self.notices = NoticeVision()
+        self.craft_ok = load_templates(Path(__file__).with_name("assets") / "maze_tasks", {
+            "ok": {"file": "exit_ok.png", "region": [655, 455, 205, 150],
+                   "threshold": .90, "min_light": 120},
+        })["ok"]
         self.rest_route = RestRoute(DEFAULT_ROUTE_PRIORITY)
         self.scenes = scenes
         self.finish_shop = finish_shop
@@ -354,11 +358,29 @@ class Vision:
         if candidates:
             matches["artifact_visible_purchase"] = min(candidates, key=lambda point: (point[1], point[0]))
 
+    def _craft_exit_ok(self, frame: np.ndarray, close: tuple[float, float]):
+        # The modal dims both craft controls. Keep their shape checks, including
+        # the exit label below the dialog, but allow the darker background.
+        title = self.templates.get("craft_title")
+        exit_button = self.templates.get("craft_exit")
+        confirmation = self.notices.templates.get("confirmation")
+        x, y = map(round, close)
+        if not (title and exit_button and confirmation is not None and 930 <= x <= 970 and 105 <= y <= 220):
+            return None
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        if title.match(gray) is None or replace(exit_button, min_light=0).match(gray) is None:
+            return None
+        heading = gray[y-26:y+26, 540:740]
+        if cv2.matchTemplate(heading, confirmation, cv2.TM_CCOEFF_NORMED).max() < .88:
+            return None
+        return self.craft_ok.match(gray)
+
     def observe(self, frame: np.ndarray, floor: str | None = None) -> Observation:
         if frame.shape[:2] != (HEIGHT, WIDTH):
             raise ValueError("frame must be normalized to 1280x720")
         if point := self.notices.observe(frame):
-            return Observation(Scene("common-notice", Kind.POPUP, ()), point)
+            return Observation(Scene("common-notice", Kind.POPUP, ()), point,
+                               craft_exit_ok=self._craft_exit_ok(frame, point))
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
         if not matches.get("battle_display") and matches.get("battle_pause") and matches.get("boss_skip"):
