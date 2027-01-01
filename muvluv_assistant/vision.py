@@ -167,10 +167,16 @@ class Vision:
                 "shop_multiplier_toggle": {"file": "multiplier_toggle.png", "region": [1218, 102, 57, 57], "threshold": .88, "min_light": 120},
                 "shop_multiplier_toggle_alternate": {"file": "multiplier_toggle_alternate.png", "region": [1218, 102, 57, 57], "threshold": .88, "min_light": 120},
             }))
+        if data["templates"].get("support_title", {}).get("file") == "support_heading.png":
+            templates.update(load_templates(Path(__file__).with_name("assets") / "maze", {
+                "support_title_light": {"file": "support_heading_light.png",
+                                        "region": [475, 155, 292, 75], "threshold": .89},
+            }))
         scenes = []
         for spec in data["scenes"]:
             continuation = (
-                (spec["id"] == "battle-defeat" and spec["kind"] == "defeat")
+                (spec["id"] == "support-skip" and spec.get("click") == "support_leave")
+                or (spec["id"] == "battle-defeat" and spec["kind"] == "defeat")
                 or (spec["kind"] == "step" and spec.get("click") in ("event_next", "ordinary_next"))
             )
             retry = spec.get("retry", continuation)
@@ -383,6 +389,8 @@ class Vision:
                                craft_exit_ok=self._craft_exit_ok(frame, point))
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         matches = {name: template.match(gray) for name, template in self.templates.items()}
+        if matches.get("support_leave") and not matches.get("support_title") and matches.get("support_title_light"):
+            matches["support_title"] = matches["support_title_light"]
         if not matches.get("battle_display") and matches.get("battle_pause") and matches.get("boss_skip"):
             # Two separate combat controls confirm the HUD when the translucent
             # TURN title blends into the arena background.

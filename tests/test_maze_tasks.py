@@ -369,6 +369,32 @@ class MazeCraftSkipTests(unittest.TestCase):
             other[region] = 0
             self.assertIsNone(vision.observe(other).craft_exit_ok)
 
+    def test_light_support_after_route_skips_and_requires_both_controls(self):
+        from muvluv_assistant.vision import Vision
+
+        vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        fixture = Path(__file__).parent / "fixtures/maze-support-light.png"
+        frame = cv2.imdecode(np.frombuffer(fixture.read_bytes(), np.uint8), 1)
+        support = vision.observe(frame)
+        self.assertEqual(support.scene.name, "support-skip")
+        self.assertEqual(support.point, (1150., 669.5))
+        run = MazeRun(99, scenes=tuple(vision.scenes))
+        run.phase = Kind.STEP
+        route = run.scenes["route-confirm-default"]
+        run.pending, run.deadline = route, 240
+        self.assertEqual(run.observe(support, 1).action, "wait")
+        self.assertEqual(run.observe(support, 2).detail, "support-skip")
+        self.assertEqual(run.observe(support, 3).action, "wait")
+        self.assertEqual(run.observe(support, 5).detail, "support-skip")
+        next_route = Observation(route, (1150., 659.))
+        run.observe(next_route, 6)
+        self.assertEqual(run.observe(next_route, 7).detail, route.name)
+        self.assertEqual(run.completed, 0)
+        for region in (np.s_[155:230, 475:767], np.s_[638:699, 1074:1227]):
+            incomplete = frame.copy()
+            incomplete[region] = 0
+            self.assertIsNone(vision.observe(incomplete).scene)
+
     def test_craft_after_route_selection_uses_exit_and_returns_to_route(self):
         from muvluv_assistant.vision import Vision
 

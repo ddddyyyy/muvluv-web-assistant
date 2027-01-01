@@ -25,3 +25,5 @@ These UI pixels originate from the game and retain their respective rights holde
 - maze-craft-skip.png 仅保留制作页标题及结束按钮的识别区域，用于回放路由到制作后跳过的流程。
 
 - maze-forced-exit-next.png 仅保留强制脱出第二页识别所需的标题、正文及下一步按钮区域。
+
+- maze-support-light.png 仅保留浅色助战页的标题和离开按钮，用于验证选路后跳过助战。
