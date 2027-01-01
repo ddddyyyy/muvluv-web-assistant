@@ -114,6 +114,8 @@ class Vision:
                 "battle_pause": {"file": "pause.png", "region": [1078,41,47,49],
                                  "threshold": .85, "min_light": 60}}))
             templates.update(load_templates(Path(__file__).with_name("assets") / "maze_tasks", {
+                "boss_skip_locked": {"file": "boss_skip_locked.png", "region": [1155,46,96,41],
+                                     "threshold": .90},
                 "boss_skip": {"file": "boss_skip.png", "region": [1155,46,96,41],
                               "threshold": .92, "min_light": 115}}))
         if "event_panel" in templates and "event_option" in templates:
@@ -391,7 +393,12 @@ class Vision:
         matches = {name: template.match(gray) for name, template in self.templates.items()}
         if matches.get("support_leave") and not matches.get("support_title") and matches.get("support_title_light"):
             matches["support_title"] = matches["support_title_light"]
-        if not matches.get("battle_display") and matches.get("battle_pause") and matches.get("boss_skip"):
+        if matches.get("boss_skip_locked"):
+            # The padlock confirms combat alongside pause, but never permits a click.
+            matches["battle_skip"] = matches["boss_skip"] = None
+            if matches.get("battle_pause"):
+                matches["battle_display"] = matches["battle_pause"]
+        elif not matches.get("battle_display") and matches.get("battle_pause") and matches.get("boss_skip"):
             # Two separate combat controls confirm the HUD when the translucent
             # TURN title blends into the arena background.
             matches["battle_display"] = matches["battle_pause"]

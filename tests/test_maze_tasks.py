@@ -293,6 +293,31 @@ class MazeTaskTests(unittest.TestCase):
 
 
 class MazeEventBattleTests(unittest.TestCase):
+    def test_locked_skip_with_pause_waits_for_unlock_after_event(self):
+        from muvluv_assistant.vision import Vision
+
+        vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
+        fixtures = Path(__file__).parent / "fixtures"
+        frame = cv2.imdecode(np.frombuffer((fixtures / "maze-event-battle-locked.png").read_bytes(), np.uint8), 1)
+        locked = vision.observe(frame)
+        self.assertEqual(locked.scene.name, "battle")
+        self.assertIsNone(locked.point)
+        for region in (np.s_[41:90, 1078:1125], np.s_[46:87, 1155:1251]):
+            partial = frame.copy()
+            partial[region] = 0
+            self.assertIsNone(vision.observe(partial).scene)
+
+        run = MazeRun(99, scenes=tuple(vision.scenes))
+        run.phase = Kind.STEP
+        run.pending, run.deadline = run.scenes["event-result"], 30
+        for now in (27, 29, 31, 45):
+            self.assertEqual(run.observe(locked, now).action, "wait")
+        self.assertEqual(run.deadline, 269)
+        unlocked = vision.observe(cv2.imdecode(np.frombuffer(
+            (fixtures / "maze-event-battle-bright.png").read_bytes(), np.uint8), 1))
+        self.assertEqual(run.observe(unlocked, 46).action, "wait")
+        self.assertEqual(run.observe(unlocked, 47).detail, "battle-skip")
+
     def test_event_boss_can_be_skipped_after_original_event_deadline(self):
         from muvluv_assistant.vision import Vision
         vision = Vision.load(Path("muvluv_assistant/assets/defaults/maze/manifest.toml"))
